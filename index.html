@@ -870,7 +870,10 @@ const TLA = (function () {
       for (let L = 12; L <= maxL; L++) { let s = 0, c = 0, hit = 0; for (let i = ms; i + L + 1 <= me; i++) { if (!ok(i) || !ok(i + L)) continue; const v0 = cos(i, i + L), v = Math.max(v0, ok(i + L - 1) ? cos(i, i + L - 1) : 0, ok(i + L + 1) ? cos(i, i + L + 1) : 0); s += v0; c++; if (v > 0.8) hit++; } S.push({ L, s: c ? s / c : 0, cov: c ? hit / c : 0 }); }
       // the pass is the shortest lag that nearly everything repeats at
       const best = S.reduce((a, b) => b.cov > a.cov ? b : a, { cov: -1 });
-      const cand = S.filter(x => x.cov >= 0.85 * best.cov);
+      // whole multiples of the best lag (its doubling chain) stay in at a lower share: in a short recording a
+      // whole time through repeats only once or twice, so it covers less than a part that repeats every pass
+      const chain = x => [2, 4, 8].some(k => Math.abs(x.L - k * best.L) <= 2);
+      const cand = S.filter(x => x.cov >= 0.85 * best.cov || (chain(x) && x.cov >= 0.6 * best.cov));
       // local maxima only
       const peak = x => { const i = S.indexOf(x); return (!S[i - 1] || S[i - 1].cov <= x.cov) && (!S[i + 1] || S[i + 1].cov <= x.cov); };
       const pk = cand.filter(peak);
@@ -1078,15 +1081,18 @@ const TLA = (function () {
     return { tunes, novelty: h, blocks: K };
   }
 
-  // Meter from the beat grid. Grouping: do accents and the bass come round every 3 beats (waltz, slip jig,
-  // polska) or every 2/4 (reels, hornpipes, jigs)? Subdivision: does onset energy fall at the thirds of a beat
-  // (jigs, slip jigs) or at the half? Calibrated on few tracks: one waltz, one slip jig, one set of jigs.
-  function meter(beatIdx, envZ, low) {
+  // Meter from the beat grid. Grouping in 3 or 2: accents and bass coming round every 3 beats against every 4,
+  // and (when beat vectors are given) the melody repeating at 12/24/72 beats (bars of 3) against 8/16/32
+  // (bars of 2). Subdivision: onset energy at a beat's thirds against its quarters (jigs, slip jigs), and in
+  // bars of 2 energy late in the beat but not early (2/3 but not 1/3) means swung, as in a schottis, not a jig.
+  // Calibrated on: 7 slip jigs, 1 waltz, 2 polskas/springleik, 2 schottises, 1 set of jigs and ~20 reels.
+  function meter(beatIdx, envZ, low, bv) {
     const at = (a, x) => { const i = Math.floor(x), t = x - i; return i + 1 < a.length ? a[i] * (1 - t) + a[i + 1] * t : 0; };
-    let s2 = 0, s3 = 0; const acc = [], bas = [];
+    const pk = (x, d) => { let m = -1e9; for (let k = Math.round(x - d * 0.06); k <= Math.round(x + d * 0.06); k++) if (envZ[k] > m) m = envZ[k]; return Math.max(0, m); };
+    let e12 = 0, e13 = 0, e23 = 0, e14 = 0; const acc = [], bas = [];
     for (let i = 0; i + 1 < beatIdx.length; i++) {
       const a = beatIdx[i], d = beatIdx[i + 1] - a;
-      s2 += Math.max(0, at(envZ, a + d / 2)); s3 += (Math.max(0, at(envZ, a + d / 3)) + Math.max(0, at(envZ, a + 2 * d / 3))) / 2;
+      e12 += pk(a + d / 2, d); e13 += pk(a + d / 3, d); e23 += pk(a + 2 * d / 3, d); e14 += pk(a + d / 4, d);
       let m = -1e9, mb = 0; for (let f = a - 2; f <= a + 2; f++) if (envZ[f] > m) m = envZ[f];
       for (let f = a; f < a + d * 0.3; f++) mb += low[f] || 0; acc.push(m); bas.push(mb);
     }
@@ -1096,10 +1102,20 @@ const TLA = (function () {
       for (let w = 0; w + 32 <= x.length; w += 16) { const ph = new Array(g).fill(0), pc = new Array(g).fill(0); for (let i = w; i < w + 32; i++) { ph[i % g] += x[i]; pc[i % g]++; } const ms = ph.map((v, k) => v / pc[k]); tot += (Math.max(...ms) - Math.min(...ms)) / sd; n++; }
       return n ? tot / n : 0;
     };
-    const g3 = contrast(acc, 3) + contrast(bas, 3), g4 = contrast(acc, 4) + contrast(bas, 4), sub = s2 > 0 ? s3 / s2 : 9;
-    const beatsPerBar = g3 > g4 ? 3 : 2, compound = sub >= 0.45;
-    const label = beatsPerBar === 3 ? (compound ? '9/8 (slip jig)' : '3/4 (waltz, polska; 3/2 if the beat heard is a half note)') : (compound ? '6/8 (jig)' : '2/4 or 4/4 (reel, hornpipe, polka)');
-    return { beatsPerBar, compound, label, grouping3: +(g3 / (g4 || 1)).toFixed(2), thirds: +sub.toFixed(2) };
+    const g3 = contrast(acc, 3) + contrast(bas, 3), g4 = contrast(acc, 4) + contrast(bas, 4), accent = g3 / (g4 || 1);
+    let rep3 = NaN, rep2 = NaN;
+    if (bv) {
+      const F = bv.F, n = F.length, ok = i => bv.voiced[i] > 0.15;
+      const cov = L0 => { let best = 0; for (const L of [L0 - 1, L0, L0 + 1]) { let c = 0, h = 0; for (let i = 0; i + L < n; i++) { if (!ok(i) || !ok(i + L)) continue; let s = 0; for (let k = 0; k < 24; k++) s += F[i][k] * F[i + L][k]; c++; if (s > 0.8) h++; } if (c) best = Math.max(best, h / c); } return best; };
+      rep3 = Math.max(...[12, 24, 72].map(cov)); rep2 = Math.max(...[8, 16, 32].map(cov));
+    }
+    const score3 = Math.log(Math.max(accent, 1e-3)) + (rep3 === rep3 ? Math.log((rep3 + 0.02) / (rep2 + 0.02)) : 0);
+    const beatsPerBar = score3 > 0 ? 3 : 2;
+    const thirds = e14 > 0 ? (e13 + e23) / 2 / e14 : 9, late = e13 > 0 ? e23 / e13 : 9;
+    const swung = beatsPerBar === 2 && thirds >= 1.3 && late >= 2.5, compound = thirds >= 1.3 && !swung;
+    const label = beatsPerBar === 3 ? (compound ? '9/8 (slip jig)' : '3/4 (waltz, polska, springleik; 3/2 if the beat heard is a half note)')
+      : compound ? '6/8 (jig)' : swung ? '4/4 swung (schottis, hornpipe)' : '2/4 or 4/4 (reel, hornpipe, polka)';
+    return { beatsPerBar, compound, swung, label, grouping3: +score3.toFixed(2), thirds: +thirds.toFixed(2), late: +late.toFixed(2) };
   }
 
   // Whole pipeline, used by the worker.
@@ -1117,7 +1133,8 @@ const TLA = (function () {
     const tune = tuning(p.f0, p.conf);
     const nl = notes(p.f0, p.conf, ft.fps, envZ, tune);
     const k = key(nl, ft.chroma);
-    const mt = meter(bi, envZ, ft.low);
+    // the melody's repeats (12/24/72 beats against 8/16/32) help tell bars of 3 from bars of 2, as in studio-cli
+    const mt = meter(bi, envZ, ft.low, beatVectors(Array.from(bi), p.f0, p.conf, ft.chroma, tune));
     return {
       rate, x, fps: ft.fps, offset: ft.offset, bpm: tp.bpm,
       beats: Float64Array.from(bi, i => i / ft.fps + ft.offset), beatIdx: Int32Array.from(bi),
@@ -1128,6 +1145,8 @@ const TLA = (function () {
 
   return { meter, findPassesIn, splitTunes, tempoCurve, beatsVar, trackBeats, beatVectors, parsePhraseForm, formBeats, splitPhrases, findPasses, toMono, features, zscore, tempo, beats, downbeat, guessForm, pitch, tuning, notes, key, noteName, finger, peaks, analyze, midiOf, NAMES_SHARP, NAMES_FLAT };
 })();
+
+
 if (typeof module !== 'undefined') module.exports = { TLA };
 </script>
 <script id="src-worklet" type="text/plain">// AudioWorklet wrapper around Stretcher. Loaded after fft.js and pv.js in one module.
@@ -3359,7 +3378,8 @@ self.onmessage = e => {
   function moduleToSession(mod, id, fileName, dur) {
     const rhythm = mod.rhythm || meterRhythm(mod.meter || mod.type), per = mod.beatsPerBar || +rhythm.split(',')[0];
     const tunes = mod.tunes || mod.tunesInTrack || [];
-    let beats = Array.isArray(mod.beats) && mod.beats.length > 8 ? mod.beats.slice() : null;
+    const mb = Array.isArray(mod.beats) ? mod.beats : mod.analysis && Array.isArray(mod.analysis.beats) ? mod.analysis.beats : null; // version 1 kept them under analysis
+    let beats = mb && mb.length > 8 ? mb.slice() : null;
     if (!beats) { // a grid from each pass's start, end and tempo
       beats = [];
       tunes.forEach(t => (t.passes || []).forEach(p => { const bpm = p.bpm || p.tempo || t.bpm || mod.bpm || 120, st = +p.start, en = +p.end; if (!(en > st)) return; const n = Math.max(1, Math.round((en - st) * bpm / 60)), d = (en - st) / n; for (let i = 0; i < n; i++) { const x = st + i * d; if (!beats.length || x > beats[beats.length - 1] + d * 0.5) beats.push(Math.round(x * 1000) / 1000); } }));
@@ -3367,18 +3387,18 @@ self.onmessage = e => {
     }
     beats.sort((a, b) => a - b);
     const bi = t => { let lo = 0, hi = beats.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (beats[m] <= t) lo = m; else hi = m; } return Math.abs(beats[hi] - t) < Math.abs(beats[lo] - t) ? hi : lo; };
-    const partsForm = t => { const f = t.form ? (TLA.parsePhraseForm(t.form, 2 * per) || null) : null; return f; };
+    const partsForm = t => Array.isArray(t.formParts) && t.formParts.length ? t.formParts.map(q => ({ label: q.label, phrases: q.phrases.slice() })) : typeof t.form === 'string' ? (TLA.parsePhraseForm(t.form, 2 * per) || null) : Array.isArray(t.form) ? t.form : null;
     const st = tunes.map((t, k) => {
-      const passes = (t.passes || []).map(p => ({ beat: bi(+p.start), end: bi(+p.end), bpm: p.bpm || p.tempo || 0, octave: p.octave || 0, full: true, sim: 1 }));
+      const passes = (t.passes || []).map(p => ({ beat: bi(+p.start), end: bi(+p.end), bpm: p.bpm || p.tempo || 0, octave: p.octave || 0, full: p.full !== false, sure: p.sure !== false, sim: p.sim === undefined ? 1 : p.sim }));
       const lo = passes.length ? passes[0].beat : bi(+t.start || 0), hi = passes.length ? passes[passes.length - 1].end : bi(+t.end || dur);
       const form = partsForm(t) || [];
       const parts = (t.parts || []).map(q => ({ label: q.label, beat: bi(+q.start), phrases: (q.phrases || []).slice(), pass: q.pass || 0 }));
       return { name: t.name || t.title || 'Tune ' + (k + 1), auto: false, lo, hi, formTyped: form.length ? form : null, passSel: 0, keyName: t.key || mod.key || '', type: t.type || '',
-        passInfo: passes.length ? { T: passes[0].end - passes[0].beat, form, passes } : null, parts, composer: t.composer || '', source: t.source || '' };
+        passInfo: passes.length ? { T: t.passLength || t.T || passes[0].end - passes[0].beat, form, passes } : null, parts, composer: t.composer || '', source: t.source || '' };
     });
     return { id, name: fileName, dur: Math.round((mod.duration || dur) * 100) / 100, updated: Date.now(), beatsT: beats, per, sub: +rhythm.split(',')[1], rhythm, oneIdx: 0, oneManual: false,
       tunes: st, tuneSel: 0, parts: st[0] ? st[0].parts : [], passInfo: st[0] ? st[0].passInfo : null, keyName: mod.key || '', loops: [], labels: [],
-      module: { title: mod.title || '', artist: mod.artist || '', album: mod.album || '', track: mod.track || 0, composer: mod.composer || '', source: mod.source || mod.url || '', key: mod.key || '', meter: mod.meter || '', type: mod.type || '' } };
+      module: { mismatch: !!(mod.recording && mod.recording.possibleMismatch), askedFor: mod.recording && mod.recording.askedFor || '', title: mod.title || '', artist: mod.artist || '', album: mod.album || '', track: mod.track || 0, composer: mod.composer || '', source: mod.source || mod.url || '', key: mod.key || '', meter: mod.meter || '', type: mod.type || '' } };
   }
   async function importModule(mod, blob, fileName) {
     const id = fileName + '|' + blob.size;
@@ -3401,13 +3421,14 @@ self.onmessage = e => {
       }
       a.updated = Date.now(); await DB.put('albums', a);
     }
-    for (const t of sess.tunes) await tuneNamed(t.name, { key: t.keyName, type: t.type || TYPE_OF[sess.rhythm], composer: t.composer || mod.composer, link: t.source || mod.source || mod.url, from: 'the Mac mini' });
+    // a recording the mini wasn't sure is the tune asked for: keep it, but don't put its names in Tunes
+    if (!sess.module.mismatch) for (const t of sess.tunes) await tuneNamed(t.name, { key: t.keyName, type: t.type || TYPE_OF[sess.rhythm], composer: t.composer || mod.composer, link: t.source || mod.source || mod.url, from: 'the Mac mini' });
     syncSoon();
     return sess;
   }
   async function importFiles(fl) {
     const files = Array.from(fl), jsons = files.filter(f => /\.json$/i.test(f.name)), audio = files.filter(f => !/\.json$/i.test(f.name));
-    const base = n => n.replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+    const base = n => n.replace(/\.tune\.json$/i, '').replace(/\.[a-z0-9]+$/i, '').toLowerCase();
     const msg = $('#importMsg'); let done = 0; const errs = [];
     for (const j of jsons) {
       try {
@@ -3415,7 +3436,8 @@ self.onmessage = e => {
         const want = base(mod.audio || mod.file || j.name), au = audio.find(a => base(a.name) === want) || audio.find(a => base(a.name) === base(j.name));
         if (!au) { errs.push(j.name + ': choose its audio file too'); continue; }
         msg.textContent = 'Importing ' + (mod.title || au.name) + '…';
-        await importModule(mod, au, au.name); done++;
+        const ss = await importModule(mod, au, au.name); done++;
+        if (ss.module.mismatch) errs.push((mod.title || au.name) + ': the mini wasn\u2019t sure this is ' + (ss.module.askedFor || 'the tune asked for') + ', so its tunes stay unnamed');
       } catch (e) { errs.push(j.name + ': ' + (e && e.message || e)); }
     }
     msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '') + (!jsons.length ? 'Choose the .json files and their audio together.' : '');
@@ -3443,7 +3465,7 @@ self.onmessage = e => {
     try {
       const r = await fetch(macURL('studio/jobs')); if (r.status === 404) { box.innerHTML = ''; return; }
       const d = await r.json(), jobs = (d.jobs || []).slice(0, 12);
-      box.innerHTML = jobs.length ? '<p class="label">On the mini</p>' + jobs.map((j, i) => '<div class="row tight"><span class="grow"><b>' + esc(j.title || j.q) + '</b> <span class="hint">' + esc(j.status + (j.error ? ': ' + j.error : '')) + '</span></span>' + (j.status === 'done' ? '<button data-imp="' + i + '" class="go">Import</button>' : '') + '</div>').join('') : '';
+      box.innerHTML = jobs.length ? '<p class="label">On the mini</p>' + jobs.map((j, i) => '<div class="row tight"><span class="grow"><b>' + esc(j.title || j.q) + '</b> <span class="hint">' + esc(j.status + (j.error ? ': ' + j.error : '') + (j.possibleMismatch ? ' · may not be the tune asked for' : '') + (j.warning ? ' · ' + j.warning : '')) + '</span></span>' + (j.status === 'done' ? '<button data-imp="' + i + '" class="go">Import</button>' : '') + '</div>').join('') : '';
       box.querySelectorAll('[data-imp]').forEach(b => b.onclick = async () => {
         const j = jobs[+b.dataset.imp]; b.textContent = 'Importing…'; b.disabled = true;
         try {

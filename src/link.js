@@ -261,7 +261,8 @@
   function moduleToSession(mod, id, fileName, dur) {
     const rhythm = mod.rhythm || meterRhythm(mod.meter || mod.type), per = mod.beatsPerBar || +rhythm.split(',')[0];
     const tunes = mod.tunes || mod.tunesInTrack || [];
-    let beats = Array.isArray(mod.beats) && mod.beats.length > 8 ? mod.beats.slice() : null;
+    const mb = Array.isArray(mod.beats) ? mod.beats : mod.analysis && Array.isArray(mod.analysis.beats) ? mod.analysis.beats : null; // version 1 kept them under analysis
+    let beats = mb && mb.length > 8 ? mb.slice() : null;
     if (!beats) { // a grid from each pass's start, end and tempo
       beats = [];
       tunes.forEach(t => (t.passes || []).forEach(p => { const bpm = p.bpm || p.tempo || t.bpm || mod.bpm || 120, st = +p.start, en = +p.end; if (!(en > st)) return; const n = Math.max(1, Math.round((en - st) * bpm / 60)), d = (en - st) / n; for (let i = 0; i < n; i++) { const x = st + i * d; if (!beats.length || x > beats[beats.length - 1] + d * 0.5) beats.push(Math.round(x * 1000) / 1000); } }));
@@ -269,18 +270,18 @@
     }
     beats.sort((a, b) => a - b);
     const bi = t => { let lo = 0, hi = beats.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (beats[m] <= t) lo = m; else hi = m; } return Math.abs(beats[hi] - t) < Math.abs(beats[lo] - t) ? hi : lo; };
-    const partsForm = t => { const f = t.form ? (TLA.parsePhraseForm(t.form, 2 * per) || null) : null; return f; };
+    const partsForm = t => Array.isArray(t.formParts) && t.formParts.length ? t.formParts.map(q => ({ label: q.label, phrases: q.phrases.slice() })) : typeof t.form === 'string' ? (TLA.parsePhraseForm(t.form, 2 * per) || null) : Array.isArray(t.form) ? t.form : null;
     const st = tunes.map((t, k) => {
-      const passes = (t.passes || []).map(p => ({ beat: bi(+p.start), end: bi(+p.end), bpm: p.bpm || p.tempo || 0, octave: p.octave || 0, full: true, sim: 1 }));
+      const passes = (t.passes || []).map(p => ({ beat: bi(+p.start), end: bi(+p.end), bpm: p.bpm || p.tempo || 0, octave: p.octave || 0, full: p.full !== false, sure: p.sure !== false, sim: p.sim === undefined ? 1 : p.sim }));
       const lo = passes.length ? passes[0].beat : bi(+t.start || 0), hi = passes.length ? passes[passes.length - 1].end : bi(+t.end || dur);
       const form = partsForm(t) || [];
       const parts = (t.parts || []).map(q => ({ label: q.label, beat: bi(+q.start), phrases: (q.phrases || []).slice(), pass: q.pass || 0 }));
       return { name: t.name || t.title || 'Tune ' + (k + 1), auto: false, lo, hi, formTyped: form.length ? form : null, passSel: 0, keyName: t.key || mod.key || '', type: t.type || '',
-        passInfo: passes.length ? { T: passes[0].end - passes[0].beat, form, passes } : null, parts, composer: t.composer || '', source: t.source || '' };
+        passInfo: passes.length ? { T: t.passLength || t.T || passes[0].end - passes[0].beat, form, passes } : null, parts, composer: t.composer || '', source: t.source || '' };
     });
     return { id, name: fileName, dur: Math.round((mod.duration || dur) * 100) / 100, updated: Date.now(), beatsT: beats, per, sub: +rhythm.split(',')[1], rhythm, oneIdx: 0, oneManual: false,
       tunes: st, tuneSel: 0, parts: st[0] ? st[0].parts : [], passInfo: st[0] ? st[0].passInfo : null, keyName: mod.key || '', loops: [], labels: [],
-      module: { title: mod.title || '', artist: mod.artist || '', album: mod.album || '', track: mod.track || 0, composer: mod.composer || '', source: mod.source || mod.url || '', key: mod.key || '', meter: mod.meter || '', type: mod.type || '' } };
+      module: { mismatch: !!(mod.recording && mod.recording.possibleMismatch), askedFor: mod.recording && mod.recording.askedFor || '', title: mod.title || '', artist: mod.artist || '', album: mod.album || '', track: mod.track || 0, composer: mod.composer || '', source: mod.source || mod.url || '', key: mod.key || '', meter: mod.meter || '', type: mod.type || '' } };
   }
   async function importModule(mod, blob, fileName) {
     const id = fileName + '|' + blob.size;
@@ -303,13 +304,14 @@
       }
       a.updated = Date.now(); await DB.put('albums', a);
     }
-    for (const t of sess.tunes) await tuneNamed(t.name, { key: t.keyName, type: t.type || TYPE_OF[sess.rhythm], composer: t.composer || mod.composer, link: t.source || mod.source || mod.url, from: 'the Mac mini' });
+    // a recording the mini wasn't sure is the tune asked for: keep it, but don't put its names in Tunes
+    if (!sess.module.mismatch) for (const t of sess.tunes) await tuneNamed(t.name, { key: t.keyName, type: t.type || TYPE_OF[sess.rhythm], composer: t.composer || mod.composer, link: t.source || mod.source || mod.url, from: 'the Mac mini' });
     syncSoon();
     return sess;
   }
   async function importFiles(fl) {
     const files = Array.from(fl), jsons = files.filter(f => /\.json$/i.test(f.name)), audio = files.filter(f => !/\.json$/i.test(f.name));
-    const base = n => n.replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+    const base = n => n.replace(/\.tune\.json$/i, '').replace(/\.[a-z0-9]+$/i, '').toLowerCase();
     const msg = $('#importMsg'); let done = 0; const errs = [];
     for (const j of jsons) {
       try {
@@ -317,7 +319,8 @@
         const want = base(mod.audio || mod.file || j.name), au = audio.find(a => base(a.name) === want) || audio.find(a => base(a.name) === base(j.name));
         if (!au) { errs.push(j.name + ': choose its audio file too'); continue; }
         msg.textContent = 'Importing ' + (mod.title || au.name) + '…';
-        await importModule(mod, au, au.name); done++;
+        const ss = await importModule(mod, au, au.name); done++;
+        if (ss.module.mismatch) errs.push((mod.title || au.name) + ': the mini wasn\u2019t sure this is ' + (ss.module.askedFor || 'the tune asked for') + ', so its tunes stay unnamed');
       } catch (e) { errs.push(j.name + ': ' + (e && e.message || e)); }
     }
     msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '') + (!jsons.length ? 'Choose the .json files and their audio together.' : '');
@@ -345,7 +348,7 @@
     try {
       const r = await fetch(macURL('studio/jobs')); if (r.status === 404) { box.innerHTML = ''; return; }
       const d = await r.json(), jobs = (d.jobs || []).slice(0, 12);
-      box.innerHTML = jobs.length ? '<p class="label">On the mini</p>' + jobs.map((j, i) => '<div class="row tight"><span class="grow"><b>' + esc(j.title || j.q) + '</b> <span class="hint">' + esc(j.status + (j.error ? ': ' + j.error : '')) + '</span></span>' + (j.status === 'done' ? '<button data-imp="' + i + '" class="go">Import</button>' : '') + '</div>').join('') : '';
+      box.innerHTML = jobs.length ? '<p class="label">On the mini</p>' + jobs.map((j, i) => '<div class="row tight"><span class="grow"><b>' + esc(j.title || j.q) + '</b> <span class="hint">' + esc(j.status + (j.error ? ': ' + j.error : '') + (j.possibleMismatch ? ' · may not be the tune asked for' : '') + (j.warning ? ' · ' + j.warning : '')) + '</span></span>' + (j.status === 'done' ? '<button data-imp="' + i + '" class="go">Import</button>' : '') + '</div>').join('') : '';
       box.querySelectorAll('[data-imp]').forEach(b => b.onclick = async () => {
         const j = jobs[+b.dataset.imp]; b.textContent = 'Importing…'; b.disabled = true;
         try {

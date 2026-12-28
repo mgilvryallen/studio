@@ -208,6 +208,15 @@ let fails = 0; const check = (n, ok, info) => { console.log((ok ? 'PASS ' : 'FAI
   const mal = (await ctx.__TLsync.DB.all('albums')).find(a => a.name === 'Mini Album');
   check('module import: goes in its album', mal && mal.tracks[0] === '05 Set.m4a|777' && mal.list[0].join('/') === 'Whiskey Before Breakfast/Jeff Sturgeon', mal && JSON.stringify(mal.list));
   check('module import: tunes added to Tunes, history kept', gistData.tunes.some(t => t.name === 'Jeff Sturgeon' && t.status === 'sprout' && t.author === 'Trad') && L.histFor('jeff sturgeon').region === 'Missouri', gistData.tunes.map(t => t.name + ':' + t.status).join(', '));
+  // a version-2 module as the mini writes it (formParts, passLength, a possible mismatch)
+  const mod2 = { format: 'tune-studio-module', version: 2, audio: 'Odd.m4a', file: 'Odd.m4a', title: 'Something else', duration: 40, key: 'G major', meter: '2/4 or 4/4 (reel, hornpipe, polka)', beatsPerBar: 2,
+    beats: Array.from({ length: 70 }, (_, i) => Math.round((0.5 + i * 0.5) * 1000) / 1000), recording: { possibleMismatch: true, askedFor: 'Robert Jordon' },
+    tunes: [{ name: 'Tune 1', start: 0.5, end: 32.5, passLength: 32, form: 'A(4 4 4 4) B(4 4 4 4)', formParts: [{ label: 'A', phrases: [4, 4, 4, 4] }, { label: 'B', phrases: [4, 4, 4, 4] }],
+      parts: [{ label: 'A', pass: 0, start: 0.5, phrases: [4, 4, 4, 4] }, { label: 'B', pass: 0, start: 8.5, phrases: [4, 4, 4, 4] }], passes: [{ start: 0.5, end: 16.5, startBeat: 0, bpm: 120, octave: 0, sim: 1, sure: true, full: true }, { start: 16.5, end: 32.5, startBeat: 32, bpm: 120, octave: 0, sim: 0.7, sure: false, full: true }] }] };
+  const before = gistData.tunes.length;
+  await L.importFiles([{ name: 'Odd.tune.json', size: 5, text: async () => JSON.stringify(mod2) }, { name: 'Odd.m4a', size: 55, type: 'audio/mp4', arrayBuffer: async () => new ArrayBuffer(2) }]);
+  const os2 = await ctx.__TLsync.DB.get('sessions', 'Odd.m4a|55');
+  check('module v2: formParts, passLength, sure flags; a possible mismatch stays out of Tunes', os2 && os2.tunes[0].passInfo.T === 32 && os2.tunes[0].formTyped.length === 2 && os2.tunes[0].passInfo.passes[1].sure === false && os2.tunes[0].passInfo.passes[1].beat === 32 && os2.module.mismatch && gistData.tunes.length === before && /Robert Jordon/.test($('#importMsg').textContent), $('#importMsg').textContent);
   // the tune page
   ctx.ABCJS = { renderAbc: () => [{ millisecondsPerMeasure: () => 2000 }], synth: { CreateSynth: function () { this.init = async () => {}; this.prime = async () => {}; this.start = () => {}; this.stop = () => {}; } } };
   await L.openTunePage('Jeff Sturgeon');

@@ -808,7 +808,8 @@ const TLA = (function () {
     const tune = tuning(p.f0, p.conf);
     const nl = notes(p.f0, p.conf, ft.fps, envZ, tune);
     const k = key(nl, ft.chroma);
-    const mt = meter(bi, envZ, ft.low);
+    // the melody's repeats (12/24/72 beats against 8/16/32) help tell bars of 3 from bars of 2, as in studio-cli
+    const mt = meter(bi, envZ, ft.low, beatVectors(Array.from(bi), p.f0, p.conf, ft.chroma, tune));
     return {
       rate, x, fps: ft.fps, offset: ft.offset, bpm: tp.bpm,
       beats: Float64Array.from(bi, i => i / ft.fps + ft.offset), beatIdx: Int32Array.from(bi),
@@ -819,6 +820,8 @@ const TLA = (function () {
 
   return { meter, findPassesIn, splitTunes, tempoCurve, beatsVar, trackBeats, beatVectors, parsePhraseForm, formBeats, splitPhrases, findPasses, toMono, features, zscore, tempo, beats, downbeat, guessForm, pitch, tuning, notes, key, noteName, finger, peaks, analyze, midiOf, NAMES_SHARP, NAMES_FLAT };
 })();
+
+
 
 
 // ---- command line ----

@@ -37,7 +37,8 @@ Each track is split into its tunes (sets). Several files are read as an album, i
 
 ## Porting note (Dec 28, 2026)
 
-`mac/studio-cli.js` here is the mini's script: the page's boundary fixes merged with the mini's later work
-(meter from melody repeats and swing, more part layouts, rejoining repeat splits, the short-recording pass length
-fix, module version 2). `src/analysis.js` doesn't have the mini's part yet, so running `mac/build-cli.py` would
-put the older analysis back: port the mini's changes into `src/analysis.js` first (see mac/TESTS.md).
+`src/analysis.js` now holds the mini's analysis (merged with the page's boundary fixes), so `mac/build-cli.py`
+rebuilds `mac/studio-cli.js` without losing anything. One change on top: the page's `analyze()` passes beat
+vectors to `meter()`, so the page hears the melody repeats too (studio-cli already did this in `analyzeTrack`).
+The page imports module version 2 (top-level beats, `formParts`, `passLength`, per-pass `sure`, and
+`recording.possibleMismatch`, which keeps those tunes unnamed and out of Tunes); version 1 still loads.
