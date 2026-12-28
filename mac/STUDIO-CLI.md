@@ -33,3 +33,11 @@ Each track is split into its tunes (sets). Several files are read as an album, i
 6. Run:
    `cd ~/Desktop/tune-studio && node studio-cli.js lady-of-the-lake.m4a --form "A(4 5 4 4) A B(4 4 4 4) B"`
 7. Send back the whole printed report, plus the title and URL of the recording you used. Keep the audio on the Mac only (it's a personal practice copy); don't upload it or send it anywhere.
+
+
+## Porting note (Dec 28, 2026)
+
+`mac/studio-cli.js` here is the mini's script: the page's boundary fixes merged with the mini's later work
+(meter from melody repeats and swing, more part layouts, rejoining repeat splits, the short-recording pass length
+fix, module version 2). `src/analysis.js` doesn't have the mini's part yet, so running `mac/build-cli.py` would
+put the older analysis back: port the mini's changes into `src/analysis.js` first (see mac/TESTS.md).

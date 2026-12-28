@@ -545,7 +545,10 @@ const TLA = (function () {
       for (let L = 12; L <= maxL; L++) { let s = 0, c = 0, hit = 0; for (let i = ms; i + L + 1 <= me; i++) { if (!ok(i) || !ok(i + L)) continue; const v0 = cos(i, i + L), v = Math.max(v0, ok(i + L - 1) ? cos(i, i + L - 1) : 0, ok(i + L + 1) ? cos(i, i + L + 1) : 0); s += v0; c++; if (v > 0.8) hit++; } S.push({ L, s: c ? s / c : 0, cov: c ? hit / c : 0 }); }
       // the pass is the shortest lag that nearly everything repeats at
       const best = S.reduce((a, b) => b.cov > a.cov ? b : a, { cov: -1 });
-      const cand = S.filter(x => x.cov >= 0.85 * best.cov);
+      // whole multiples of the best lag (its doubling chain) stay in at a lower share: in a short recording a
+      // whole time through repeats only once or twice, so it covers less than a part that repeats every pass
+      const chain = x => [2, 4, 8].some(k => Math.abs(x.L - k * best.L) <= 2);
+      const cand = S.filter(x => x.cov >= 0.85 * best.cov || (chain(x) && x.cov >= 0.6 * best.cov));
       // local maxima only
       const peak = x => { const i = S.indexOf(x); return (!S[i - 1] || S[i - 1].cov <= x.cov) && (!S[i + 1] || S[i + 1].cov <= x.cov); };
       const pk = cand.filter(peak);
@@ -753,15 +756,18 @@ const TLA = (function () {
     return { tunes, novelty: h, blocks: K };
   }
 
-  // Meter from the beat grid. Grouping: do accents and the bass come round every 3 beats (waltz, slip jig,
-  // polska) or every 2/4 (reels, hornpipes, jigs)? Subdivision: does onset energy fall at the thirds of a beat
-  // (jigs, slip jigs) or at the half? Calibrated on few tracks: one waltz, one slip jig, one set of jigs.
-  function meter(beatIdx, envZ, low) {
+  // Meter from the beat grid. Grouping in 3 or 2: accents and bass coming round every 3 beats against every 4,
+  // and (when beat vectors are given) the melody repeating at 12/24/72 beats (bars of 3) against 8/16/32
+  // (bars of 2). Subdivision: onset energy at a beat's thirds against its quarters (jigs, slip jigs), and in
+  // bars of 2 energy late in the beat but not early (2/3 but not 1/3) means swung, as in a schottis, not a jig.
+  // Calibrated on: 7 slip jigs, 1 waltz, 2 polskas/springleik, 2 schottises, 1 set of jigs and ~20 reels.
+  function meter(beatIdx, envZ, low, bv) {
     const at = (a, x) => { const i = Math.floor(x), t = x - i; return i + 1 < a.length ? a[i] * (1 - t) + a[i + 1] * t : 0; };
-    let s2 = 0, s3 = 0; const acc = [], bas = [];
+    const pk = (x, d) => { let m = -1e9; for (let k = Math.round(x - d * 0.06); k <= Math.round(x + d * 0.06); k++) if (envZ[k] > m) m = envZ[k]; return Math.max(0, m); };
+    let e12 = 0, e13 = 0, e23 = 0, e14 = 0; const acc = [], bas = [];
     for (let i = 0; i + 1 < beatIdx.length; i++) {
       const a = beatIdx[i], d = beatIdx[i + 1] - a;
-      s2 += Math.max(0, at(envZ, a + d / 2)); s3 += (Math.max(0, at(envZ, a + d / 3)) + Math.max(0, at(envZ, a + 2 * d / 3))) / 2;
+      e12 += pk(a + d / 2, d); e13 += pk(a + d / 3, d); e23 += pk(a + 2 * d / 3, d); e14 += pk(a + d / 4, d);
       let m = -1e9, mb = 0; for (let f = a - 2; f <= a + 2; f++) if (envZ[f] > m) m = envZ[f];
       for (let f = a; f < a + d * 0.3; f++) mb += low[f] || 0; acc.push(m); bas.push(mb);
     }
@@ -771,10 +777,20 @@ const TLA = (function () {
       for (let w = 0; w + 32 <= x.length; w += 16) { const ph = new Array(g).fill(0), pc = new Array(g).fill(0); for (let i = w; i < w + 32; i++) { ph[i % g] += x[i]; pc[i % g]++; } const ms = ph.map((v, k) => v / pc[k]); tot += (Math.max(...ms) - Math.min(...ms)) / sd; n++; }
       return n ? tot / n : 0;
     };
-    const g3 = contrast(acc, 3) + contrast(bas, 3), g4 = contrast(acc, 4) + contrast(bas, 4), sub = s2 > 0 ? s3 / s2 : 9;
-    const beatsPerBar = g3 > g4 ? 3 : 2, compound = sub >= 0.45;
-    const label = beatsPerBar === 3 ? (compound ? '9/8 (slip jig)' : '3/4 (waltz, polska; 3/2 if the beat heard is a half note)') : (compound ? '6/8 (jig)' : '2/4 or 4/4 (reel, hornpipe, polka)');
-    return { beatsPerBar, compound, label, grouping3: +(g3 / (g4 || 1)).toFixed(2), thirds: +sub.toFixed(2) };
+    const g3 = contrast(acc, 3) + contrast(bas, 3), g4 = contrast(acc, 4) + contrast(bas, 4), accent = g3 / (g4 || 1);
+    let rep3 = NaN, rep2 = NaN;
+    if (bv) {
+      const F = bv.F, n = F.length, ok = i => bv.voiced[i] > 0.15;
+      const cov = L0 => { let best = 0; for (const L of [L0 - 1, L0, L0 + 1]) { let c = 0, h = 0; for (let i = 0; i + L < n; i++) { if (!ok(i) || !ok(i + L)) continue; let s = 0; for (let k = 0; k < 24; k++) s += F[i][k] * F[i + L][k]; c++; if (s > 0.8) h++; } if (c) best = Math.max(best, h / c); } return best; };
+      rep3 = Math.max(...[12, 24, 72].map(cov)); rep2 = Math.max(...[8, 16, 32].map(cov));
+    }
+    const score3 = Math.log(Math.max(accent, 1e-3)) + (rep3 === rep3 ? Math.log((rep3 + 0.02) / (rep2 + 0.02)) : 0);
+    const beatsPerBar = score3 > 0 ? 3 : 2;
+    const thirds = e14 > 0 ? (e13 + e23) / 2 / e14 : 9, late = e13 > 0 ? e23 / e13 : 9;
+    const swung = beatsPerBar === 2 && thirds >= 1.3 && late >= 2.5, compound = thirds >= 1.3 && !swung;
+    const label = beatsPerBar === 3 ? (compound ? '9/8 (slip jig)' : '3/4 (waltz, polska, springleik; 3/2 if the beat heard is a half note)')
+      : compound ? '6/8 (jig)' : swung ? '4/4 swung (schottis, hornpipe)' : '2/4 or 4/4 (reel, hornpipe, polka)';
+    return { beatsPerBar, compound, swung, label, grouping3: +score3.toFixed(2), thirds: +thirds.toFixed(2), late: +late.toFixed(2) };
   }
 
   // Whole pipeline, used by the worker.
@@ -806,7 +822,8 @@ const TLA = (function () {
 
 
 // ---- command line ----
-// node studio-cli.js <audio file> [more files…] [--form "A(4 5 4 4) A B(4 4 4 4) B"] [--tracklist list.txt] [--json]
+// node studio-cli.js <audio file> [more files…] [--form "A(4 5 4 4) A B(4 4 4 4) B"] [--tracklist list.txt] [--json] [--out module.json] [--meta meta.json]
+// --json prints the tune module (see MODULE.md); --out writes it to a file; --meta adds title, artist, composer, album, source.
 // Several files are read as an album in the order given. --tracklist: one line per track, tunes split by " / ".
 // --form applies to every tune; use " | " to give one per tune in a set, like "A8 A8 B8 B8 | A(4 5 4 4) A B B".
 // One track, start to finish: beats, pitch, beat pictures, tunes, and the times through in each.
@@ -814,6 +831,7 @@ const TLA = (function () {
 function analyzeTrack(x, sr, forms) {
   const r = TLA.analyze([x], sr, {});
   const B = Array.from(r.beats), bv = TLA.beatVectors(Array.from(r.beatIdx), r.f0, r.conf, r.chroma, r.tuning);
+  r.meter = TLA.meter(r.beatIdx, r.envZ, r.low, bv);
   const sp = TLA.splitTunes(bv, B, { forms: forms && forms.length === 1 ? null : forms, beatsPerBar: r.meter.beatsPerBar });
   if (forms && forms.length === 1) for (const tu of sp.tunes) tu.res = TLA.findPassesIn(bv, B, tu.lo, tu.hi, { form: forms[0], beatsPerBar: r.meter.beatsPerBar, beatsPerPhrase: 4 });
   return { r, B, bv, sp };
@@ -830,7 +848,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const args = process.argv.slice(2), opt = {}, files = [];
 for (let i = 0; i < args.length; i++) { if (args[i].startsWith('--')) { const k = args[i].slice(2); if (k === 'json') opt.json = true; else opt[k] = args[++i]; } else files.push(args[i]); }
-if (!files.length) { console.log('Usage: node studio-cli.js <audio file> [more files…] [--form "A(4 5 4 4) A B(4 4 4 4) B"] [--tracklist list.txt] [--json]'); process.exit(1); }
+if (!files.length) { console.log('Usage: node studio-cli.js <audio file> [more files…] [--form "A(4 5 4 4) A B(4 4 4 4) B"] [--tracklist list.txt] [--json] [--out module.json] [--meta meta.json]'); process.exit(1); }
 const SR = 22050;
 const fmt = t => { const m = Math.floor(t / 60), s = t - 60 * m; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 const ord = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
@@ -841,17 +859,27 @@ function track(file, ti) {
   const dec = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 1 << 30 });
   if (dec.status !== 0) { say(`\n#### ${file}\nffmpeg could not read the file: ${String(dec.stderr || dec.error || '').slice(0, 300)}`); return; }
   const buf = dec.stdout, x = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - (buf.length % 4)));
-  const T0 = Date.now(), names = listed[ti] || [];
+  const meta = opt.meta ? JSON.parse(fs.readFileSync(opt.meta, 'utf8')) : {};
+  const T0 = Date.now(), names = listed[ti] || meta.tunes || [];
   const forms = formsArg.length ? formsArg.map(parseAnyForm) : null;
   const { r, B, bv, sp } = analyzeTrack(x, SR, forms);
   say(`\n#### ${files.length > 1 ? 'Track ' + (ti + 1) + ': ' : ''}${file}`);
   say(`Length ${fmt(x.length / SR)} · ${B.length} beats · key ${r.key[0] ? r.key[0].name : '?'} · tuning ${r.tuning.toFixed(0)} cents from A440 · analysed in ${((Date.now() - T0) / 1000).toFixed(1)} s`);
-  say(`Meter ${r.meter.label} · ${r.meter.beatsPerBar} beats a bar${r.meter.compound ? ', each split in 3' : ''} (grouping-in-3 ratio ${r.meter.grouping3}, thirds ${r.meter.thirds})`);
+  say(`Meter ${r.meter.label} · ${r.meter.beatsPerBar} beats a bar${r.meter.compound ? ', each split in 3' : ''} (grouping-in-3 score ${r.meter.grouping3}, thirds ${r.meter.thirds}, late ${r.meter.late})`);
   const tl = []; for (let t = 0; t < x.length / SR; t += 10) { const w = []; for (let i = 1; i < B.length; i++) if (B[i] >= t && B[i] < t + 10) w.push(B[i] - B[i - 1]); w.sort((a, b) => a - b); tl.push(w.length > 3 ? Math.round(60 / w[w.length >> 1]) : '-'); }
   say('Tempo every 10 s: ' + tl.join(' '));
   say(`Tune changes (each mark is 8 beats; _ = what came before hardly comes back after): ${Array.from(sp.novelty).map(v => v <= 0.8 ? '_' : v < 0.9 ? '-' : '^').join('')}`);
   say(`${sp.tunes.length} tune${sp.tunes.length > 1 ? 's' : ''} found` + (names.length ? `; the track list names ${names.length}${names.length !== sp.tunes.length ? ' (they differ, so check the change points)' : ''}` : '') + ':');
-  const rec = { file, listed: names, tunes: [] };
+  // Top-level fields are the ones Studio's importer reads (title … beats); recording/analysis keep the rest.
+  const base = require('path').basename(file);
+  const rec = { format: 'tune-studio-module', version: 2, file: base, audio: base, listed: names,
+    title: meta.title || null, artist: meta.artist || null, album: meta.album || null, track: meta.track || null, composer: meta.composer || null, source: meta.source || null,
+    duration: Math.round(x.length / SR * 100) / 100, key: r.key[0] ? r.key[0].name : null, meter: r.meter.label, beatsPerBar: r.meter.beatsPerBar,
+    beats: B.map(t => Math.round(t * 1000) / 1000),
+    recording: { title: meta.title || null, artist: meta.artist || null, composer: meta.composer || null, album: meta.album || null, track: meta.track || null, source: meta.source || null, askedFor: meta.askedFor || null, possibleMismatch: !!meta.possibleMismatch, tunes: meta.tunes || names },
+    analysis: { script: 'studio-cli.js', date: new Date().toISOString(), seconds: Math.round(x.length / SR * 10) / 10, key: r.key[0] ? r.key[0].name : null, tuningCents: Math.round(r.tuning),
+      meter: r.meter, tempoEvery10s: tl },
+    tunes: [] };
   sp.tunes.forEach((tu, k) => {
     const res = tu.res, nm = names[k] || 'Tune ' + (k + 1);
     const notes = r.notes.filter(n => n.t0 >= B[tu.lo] && n.t0 < (B[tu.hi] || x.length / SR)), kk = TLA.key(notes, null)[0];
@@ -864,7 +892,12 @@ function track(file, ti) {
         say(`        ${q.label} at ${fmt(B[q.beat])} · ${len} beats · phrases ${q.phrases.join('+')}  ${q.phrases.map(n => '[' + ('x'.repeat(n).match(new RegExp('.{1,' + r.meter.beatsPerBar + '}', 'g')) || []).join(' ') + ']').join(' ')}`);
       });
     });
-    rec.tunes.push({ name: nm, start: B[tu.lo], end: B[Math.min(tu.hi, B.length - 1)], key: kk && kk.name, T: res.T, form: res.form, passes: res.passes.map(p => ({ start: B[p.beat], bpm: p.bpm, octave: p.octave, sim: p.sim })) });
+    const t3 = v => Math.round(v * 1000) / 1000, at = i => t3(B[Math.min(i, B.length - 1)]);
+    rec.tunes.push({ name: nm, start: at(tu.lo), end: at(tu.hi), key: kk ? kk.name : null, passLength: res.T, T: res.T,
+      form: res.form.map(q => q.label + '(' + q.phrases.join(' ') + ')').join(' '), formParts: res.form.map(q => ({ label: q.label, phrases: q.phrases.slice() })),
+      parts: res.passes.flatMap((p, j) => p.parts.map(q => ({ label: q.label, pass: j, start: at(q.beat), phrases: q.phrases.slice() }))),
+      passes: res.passes.map(p => ({ start: at(p.beat), end: at(p.end), startBeat: p.beat, bpm: Math.round(p.bpm * 10) / 10, octave: p.octave || 0, sim: Math.round(p.sim * 100) / 100, sure: !!p.sure, full: !!p.full,
+        parts: p.parts.map((q, i) => ({ label: q.label, start: at(q.beat), startBeat: q.beat, beats: (p.parts[i + 1] ? p.parts[i + 1].beat : p.end) - q.beat, phrases: q.phrases.slice() })) })) });
   });
   album.push(rec);
 }
@@ -874,5 +907,6 @@ if (files.length > 1) {
   say('\n#### Album summary (album order; tunes in set order)');
   album.forEach((a, i) => { say(`${i + 1}. ${a.tunes.map(t => `${t.name} [${fmt(t.start)}, ${t.passes.length}x, ${t.T} beats, ${t.passes.length ? Math.round(t.passes[0].bpm) : '?'}/min]`).join(' / ')}${a.listed.length && a.listed.length !== a.tunes.length ? `  ← list has ${a.listed.length}` : ''}`); });
 }
-if (opt.json) console.log(JSON.stringify(album)); else console.log(out.join('\n'));
+if (opt.out) fs.writeFileSync(opt.out, JSON.stringify(files.length === 1 ? album[0] : album, null, 1) + '\n');
+if (opt.json) console.log(JSON.stringify(files.length === 1 ? album[0] : album)); else if (!opt.out) console.log(out.join('\n'));
 }

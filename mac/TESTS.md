@@ -86,3 +86,47 @@ opening, so the cut can be more sensitive. Track 12's false split at 39 s doesn'
 - The analysis in this file was built from a `src/` that isn't in this repo. These changes need porting there
   and into the web page (`splitTunes`, the lag choice in `findPasses`, `droneNote`, `beatVectors` notes, and the
   per-pass register octave).
+
+## Round 2: meter, many-part tunes, rejoining splits (28 checks)
+
+New truth: meter for Lady (2 a bar), track 10 (jigs, 6/8), track 12 (Humours of Glynn, slip jig, 9/8) and
+Winds on the Tor (Gordon: a waltz); Grigsby's Hornpipe (Molsky) has at least 4 parts (Gordon: 5 or 6 maybe).
+Score **26 / 28**. The original 20 are unchanged at 18; the two misses are still tracks 06 and 12.
+
+- **Meter** (`TLA.meter`, `r.meter`): grouping in 3 if accents and the bass come round every 3 beats more
+  strongly than every 4; beats split in 3 if onset energy at the beat's thirds is at least 0.45 of that at its
+  half. The splits are 0.40 for the waltz and 0.53 for the slip jig, so that threshold sits on one track each.
+  The 32-bar pass preference now follows the meter (64 beats in 2, 96 in 3), and so do phrases and bar marks.
+  A 3/2 tune (border reel, polska) shows as 3 a bar; whether the beat heard is a half or a quarter can't be
+  told from the grid, and none was tested.
+- **Many parts**: layouts with 4–6 parts played twice and 3–8 played once. With more than 4 parts the score
+  also asks that neighbouring different parts sound different. Grigsby's now reads A B C D of 28 beats each,
+  not two long parts.
+- **Rejoin**: a cut is dropped when the part after it opens the way the tune before it opened (≥ 0.9 of how
+  well that opening matches within its own tune). Real tune changes on the album score 0.80 at most. This
+  fixes a cut between two times through of Dixon's Reel.
+
+## Round 3: slip jigs, schottis, polska (38 checks)
+
+New meter truth: 6 more slip jigs (The Butterfly, Kid on the Mountain, The Foxhunter's, Hardiman the Fiddler,
+A Fig for a Kiss, Drops of Brandy), two schottises (Härjedalsschottis, Skräplandschottis), Himlens polska and a
+springleik from Gudbrandsdal, all brought in through the Mac mini's Tune Fetch studio jobs. Score **34 / 38**.
+
+- Grouping now adds a structure cue to the accent cue: how much the melody repeats at 12/24/72 beats (bars of 3)
+  against 8/16/32 (bars of 2). Accents alone read most solo-fiddle slip jigs as 2 a bar.
+- Subdivision compares energy at a beat's thirds with its quarter, not its half. In bars of 2, energy at 2/3 but
+  not 1/3 is swing (schottis), not a jig.
+- Misses: Drops of Brandy (John Doherty, solo) and the springleik read as 2 a bar. Polska and springleik bars are
+  uneven, so a fixed three-way grid fits them poorly; they need beat-length patterns within the bar.
+
+## Round 4: Väsen Live in Japan, more reels (50 checks)
+
+Added: 7 polskas/waltz/polka from Väsen's Live in Japan (track types from their titles), Master Crowley's
+(64-beat reel) and The Star of Munster (reel). Score **43 / 50**.
+
+- Fixed: in a short recording (two times through) a whole time through repeats only once, so its share fell
+  under the cut and the 16-beat part won. Whole multiples of the best lag now stay candidates at 60% of its share.
+- Meter misses: Glada polskan and the slängpolska read as 2 a bar; Calles vals as a slip jig (thirds cue too
+  high on a waltz with triplet ornaments). Polskas are 4 of 6 right.
+- Pipeline failure types: a tune named after a person ("Angus Mackenzie") matched a recording by that person
+  and was marked sure; YouTube can refuse a download (403) once, and asking again worked.

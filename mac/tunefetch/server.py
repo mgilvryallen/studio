@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Tune Fetch: a small service for the Mac mini that finds recordings and hands their audio to Tune Studio.
+"""Tune Fetch: a small service for the Mac mini that finds recordings and hands their audio to Tutor.
 
 The phone page sends a request (a link, a tune / artist / album name, or something vague).
 The local model (Ollama) turns vague requests into search queries, yt-dlp and the Internet Archive
 find candidates, and on a pick the audio is downloaded, converted to m4a and streamed back.
 
-Standard library only. Needs: yt-dlp and ffmpeg on PATH (Homebrew), optionally Ollama.
+Standard library only. Needs: yt-dlp and ffmpeg on PATH (Homebrew), optionally Ollama; Node for Tune Studio jobs.
+Tune Studio: GET /studio?q=... (or POST JSON {q, title, artist, composer, tunes}) queues a job that searches, picks,
+downloads, runs studio-cli.js and files <name>.m4a + <name>.tune.json in iCloud Drive/Tune Studio; GET /jobs or
+jobs.json in that folder shows progress. Same key as the other routes.
 Meant to sit behind `tailscale serve` so only your own devices can reach it.
 For personal practice copies only; downloading from YouTube is against YouTube's terms.
 """
@@ -20,7 +23,10 @@ DEFAULTS = {
     'ollama': 'http://127.0.0.1:11434', 'model': 'qwen3:14b',
     'cache_dir': os.path.join(CONF_DIR, 'cache'), 'cache_max_mb': 3000,
     'save_dir': '',  # optional: also keep a copy here, e.g. iCloud Drive/Tutor
-    'max_minutes': 30
+    'max_minutes': 30,
+    # Tune Studio: each studio request ends here as <name>.m4a + <name>.tune.json, plus jobs.json and index.json
+    'studio_dir': os.path.join(HOME, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Tune Studio'),
+    'studio_cli': os.path.join(CONF_DIR, 'studio-cli.js')
 }
 
 def load_conf():
@@ -30,7 +36,7 @@ def load_conf():
     except FileNotFoundError: pass
     for k in ('port', 'max_minutes', 'cache_max_mb'):
         c[k] = int(os.environ.get('TUNEFETCH_' + k.upper(), c[k]))
-    for k in ('host', 'token', 'ollama', 'model', 'cache_dir', 'save_dir'):
+    for k in ('host', 'token', 'ollama', 'model', 'cache_dir', 'save_dir', 'studio_dir', 'studio_cli'):
         c[k] = os.environ.get('TUNEFETCH_' + k.upper(), c[k])
     return c
 
@@ -143,6 +149,8 @@ def search(q, n=6):
             if plan.get('note'): notes.append(str(plan['note'])[:200])
         except Exception as e:
             log('model plan failed:', e)
+    # always search the request as typed too: the model sometimes drops the one word that matters
+    if queries and q.lower() not in [x.lower() for x in queries]: queries = [q] + queries[:3]
     if not queries:
         queries = [q if re.search(r'fiddle|tune|reel|jig|waltz|breakdown|hornpipe', q, re.I) else q + ' fiddle']
         if not up: notes.append('Local model not reachable: searched your words as typed.')
@@ -213,7 +221,7 @@ def fetch(url, fmt='m4a'):
         if url.startswith('https://archive.org/details/'):
             src = ia_audio_url(url.rsplit('/', 1)[-1])
         if not ytdlp: raise RuntimeError('yt-dlp is not installed (brew install yt-dlp)')
-        code, out, err = run([ytdlp, '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '--match-filter', f"!duration | duration < {C['max_minutes'] * 60}",
+        code, out, err = run([ytdlp, '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '--match-filter', f"duration <? {C['max_minutes'] * 60}",
                               '--print', 'after_move:%(title)s', '-o', os.path.join(tmp, 'src.%(ext)s'), src], 900)
         lines = [l for l in out.splitlines() if l.strip()]
         if lines: title = lines[-1].strip()
@@ -226,13 +234,166 @@ def fetch(url, fmt='m4a'):
         os.replace(final + '.tmp.' + fmt, final)
         json.dump({'title': title, 'url': url, 'date': time.time()}, open(meta_path, 'w'))
         if C['save_dir']:
-            os.makedirs(C['save_dir'], exist_ok=True)
+            # copied into save_dir (iCloud Drive/Tutor) by the iCloud copier, so a held permission can't stall a download
             safe = re.sub(r'[\\/:*?"<>|]+', ' ', title)[:80].strip() or key
-            shutil.copy2(final, os.path.join(C['save_dir'], safe + '.' + fmt))
+            os.makedirs(TUTOR_OUT, exist_ok=True); shutil.copy2(final, os.path.join(TUTOR_OUT, safe + '.' + fmt))
+            SYNC_EVENT.set()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     prune_cache()
     return final, title
+
+# ---------- Tune Studio jobs: search, pick, download, analyse, file into iCloud ----------
+JOBS, JOBS_LOCK, JOB_Q = [], threading.Lock(), []
+JOB_EVENT = threading.Event()
+
+def safe_name(s):
+    return re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|]+', ' ', s or '')).strip()[:90] or 'tune'
+
+# Jobs work in a local outbox (OUT); a separate thread copies finished files, jobs.json and index.json into
+# iCloud Drive. macOS may hold a background agent's iCloud file access until someone allows it on the Mac
+# (System Settings > Privacy & Security); if so, only that copier waits and jobs still finish here.
+OUT = os.path.join(CONF_DIR, 'studio-out')
+TUTOR_OUT = os.path.join(CONF_DIR, 'tutor-out')
+DONE = os.path.join(CONF_DIR, 'studio-done')  # local copies of what reached iCloud, served by /studio/file
+INDEX_PATH = os.path.join(CONF_DIR, 'studio-index.json')
+SYNC_EVENT = threading.Event()
+SYNC_STATE = {'last_ok': None, 'waiting_since': None, 'pending': 0}
+
+WRITE_LOCK = threading.Lock()
+def write_json(path, obj):
+    with WRITE_LOCK:
+        tmp = f'{path}.{threading.get_ident()}.tmp'
+        with open(tmp, 'w') as f: json.dump(obj, f, indent=1)
+        os.replace(tmp, path)
+
+def save_jobs():
+    with JOBS_LOCK: data = {'updated': time.time(), 'jobs': JOBS[-50:]}
+    write_json(os.path.join(CONF_DIR, 'studio-jobs.json'), data)
+    SYNC_EVENT.set()
+
+def index_item(fname, m):
+    r = m.get('recording') or {}; a = m.get('analysis') or {}
+    return {'module': fname, 'audio': m.get('file'), 'title': r.get('title'), 'artist': r.get('artist'), 'composer': r.get('composer'),
+            'key': a.get('key'), 'meter': (a.get('meter') or {}).get('label'), 'tunes': [t.get('name') for t in m.get('tunes', [])]}
+
+def save_index(fname, m):
+    try: idx = json.load(open(INDEX_PATH))
+    except Exception: idx = {'format': 'tune-studio-index', 'version': 1, 'items': []}
+    idx['items'] = [x for x in idx.get('items', []) if x.get('module') != fname] + [index_item(fname, m)]
+    idx['updated'] = time.time()
+    write_json(INDEX_PATH, idx)
+
+def icloud_sync():
+    while True:
+        SYNC_EVENT.wait(60); SYNC_EVENT.clear()
+        try:
+            files = sorted(f for f in os.listdir(OUT) if not f.endswith('.tmp')) if os.path.isdir(OUT) else []
+            SYNC_STATE['pending'] = len(files)
+            if not SYNC_STATE['waiting_since']: SYNC_STATE['waiting_since'] = time.time()
+            os.makedirs(C['studio_dir'], exist_ok=True)
+            # audio before its module, so the app never sees a module whose audio is missing
+            for f in sorted(files, key=lambda f: f.endswith('.tune.json')):
+                shutil.copyfile(os.path.join(OUT, f), os.path.join(C['studio_dir'], f + '.tmp'))
+                os.replace(os.path.join(C['studio_dir'], f + '.tmp'), os.path.join(C['studio_dir'], f))
+                os.makedirs(DONE, exist_ok=True); os.replace(os.path.join(OUT, f), os.path.join(DONE, f))
+            for local, name in ((INDEX_PATH, 'index.json'), (os.path.join(CONF_DIR, 'studio-jobs.json'), 'jobs.json')):
+                if os.path.exists(local):
+                    shutil.copyfile(local, os.path.join(C['studio_dir'], name + '.tmp'))
+                    os.replace(os.path.join(C['studio_dir'], name + '.tmp'), os.path.join(C['studio_dir'], name))
+            tf = sorted(f for f in os.listdir(TUTOR_OUT) if not f.endswith('.tmp')) if C['save_dir'] and os.path.isdir(TUTOR_OUT) else []
+            if tf: os.makedirs(C['save_dir'], exist_ok=True)
+            for f in tf:
+                shutil.copyfile(os.path.join(TUTOR_OUT, f), os.path.join(C['save_dir'], f + '.tmp'))
+                os.replace(os.path.join(C['save_dir'], f + '.tmp'), os.path.join(C['save_dir'], f)); os.remove(os.path.join(TUTOR_OUT, f))
+            SYNC_STATE.update(last_ok=time.time(), waiting_since=None, pending=0)
+        except Exception as e:
+            log('iCloud copy failed:', e)
+
+def job_update(job, **kw):
+    with JOBS_LOCK: job.update(kw); job['updated'] = time.time()
+    save_jobs()
+
+def media_meta(url):
+    exe = tool('yt-dlp')
+    if not exe or url.startswith('https://archive.org/'): return {}
+    code, out, err = run([exe, '-J', '--no-warnings', '--no-playlist', '--skip-download', url], 90)
+    try: d = json.loads(out)
+    except ValueError: return {}
+    return {k: d.get(k) for k in ('title', 'artist', 'album', 'track', 'channel', 'duration', 'release_year')}
+
+def run_job(job):
+    req = job['request']
+    job_update(job, status='searching')
+    res = search(req['q'], 8)
+    cands = [r for r in res['results'] if r['source'] != 'YouTube' or 0.8 <= (r.get('minutes') or 0) <= 15] or res['results']
+    if not cands: raise RuntimeError('Nothing found for that request')
+    # prefer results whose title or uploader carry the request's own words, the tune's name counting double
+    # (the model's ranking alone picked other tunes by the same player); the model's order breaks ties
+    STOP = ('the', 'and', 'fiddle', 'reel', 'reels', 'tune', 'tunes', 'jig', 'jigs', 'waltz', 'hornpipe', 'from', 'with', 'set')
+    wordsof = lambda t: {w for w in re.findall(r"[a-z0-9']+", (t or '').lower()) if (len(w) > 2 or w.isdigit()) and w not in STOP}
+    named = wordsof(req.get('tunes', '') + ' ' + req.get('title', ''))
+    words = wordsof(req['q']) | named
+    text = lambda r: (r.get('title', '') + ' ' + r.get('by', '')).lower()
+    hits = lambda r: sum(w in text(r) for w in words) + sum(w in text(r) for w in named)
+    pick = max(cands, key=lambda r: (hits(r), -cands.index(r)))
+    sure = all(w in (pick.get('title') or '').lower() for w in named) if named else (not words or sum(w in text(pick) for w in words) >= len(words) / 2)
+    job_update(job, status='downloading', pick={k: pick.get(k) for k in ('title', 'by', 'url', 'source', 'minutes')},
+               alternatives=[{k: r.get(k) for k in ('title', 'by', 'url')} for r in cands if r is not pick][:4], note=res.get('note') or '')
+    mm = media_meta(pick['url'])
+    path, title = fetch(pick['url'], 'm4a')
+    artist = req.get('artist') or mm.get('artist') or re.sub(r'\s*-\s*Topic$', '', pick.get('by') or '') or None
+    ttl = req.get('title') or mm.get('track') or title
+    album = req.get('album') or mm.get('album')
+    trk = f"{int(req['track']):02d} " if str(req.get('track') or '').isdigit() else ''
+    base = safe_name((artist + ' - ' if artist else '') + (album + ' ' + trk if trk and album else '') + ttl)
+    work = os.path.join(CONF_DIR, 'studio-work'); os.makedirs(work, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    audio = os.path.join(work, base + '.m4a'); shutil.copy2(path, audio)
+    job_update(job, status='analysing', audio=os.path.basename(audio))
+    meta = {'title': ttl, 'artist': artist, 'composer': req.get('composer') or None, 'album': album, 'track': int(req['track']) if trk else None, 'source': pick['url'],
+            'tunes': ([t.strip() for t in (req.get('tunes') or '').split('/') if t.strip()] or None) if sure else None,
+            # Gordon's rule: a different tune than asked is kept, marked, and brought to him to decide
+            'askedFor': req.get('tunes') or req.get('title') or req['q'], 'possibleMismatch': not sure}
+    mpath = os.path.join(C['cache_dir'], 'meta-' + job['id'] + '.json'); json.dump(meta, open(mpath, 'w'))
+    node = tool('node')
+    if not node: raise RuntimeError('Node is not installed')
+    module = os.path.join(work, base + '.tune.json')
+    code, out, err = run([node, C['studio_cli'], audio, '--meta', mpath, '--out', module], 900)
+    try: os.remove(mpath)
+    except OSError: pass
+    if code != 0 or not os.path.exists(module): raise RuntimeError('Analysis failed: ' + (err.strip()[-300:] or 'no details'))
+    m = json.load(open(module))
+    save_index(os.path.basename(module), m)
+    os.replace(audio, os.path.join(OUT, os.path.basename(audio))); os.replace(module, os.path.join(OUT, os.path.basename(module)))
+    job_update(job, status='done', module=os.path.basename(module), sure=sure,
+               warning=None if sure else 'Possible mismatch: the recording picked may be a different tune from the one asked for. Kept for you to decide.',
+               summary={'key': m['analysis'].get('key'), 'meter': m['analysis']['meter'].get('label'),
+                        'tunes': [{'name': t['name'], 'times': len(t['passes']), 'beats': t['passLength'], 'bpm': t['passes'][0]['bpm'] if t['passes'] else None} for t in m['tunes']]})
+
+def job_worker():
+    while True:
+        JOB_EVENT.wait()
+        while True:
+            with JOBS_LOCK:
+                job = JOB_Q.pop(0) if JOB_Q else None
+                if not job: JOB_EVENT.clear(); break
+            try: run_job(job)
+            except Exception as e:
+                log('studio job failed:', e); job_update(job, status='failed', error=str(e)[:400])
+
+def add_job(req):
+    job = {'id': hashlib.sha1((req['q'] + str(time.time())).encode()).hexdigest()[:10], 'request': req, 'status': 'queued', 'created': time.time(), 'updated': time.time()}
+    with JOBS_LOCK: JOBS.append(job); JOB_Q.append(job)
+    save_jobs(); JOB_EVENT.set()
+    return job
+
+def load_jobs():
+    try:
+        old = json.load(open(os.path.join(CONF_DIR, 'studio-jobs.json'))).get('jobs', [])
+        for j in old:
+            if j.get('status') not in ('done', 'failed'): j.update(status='failed', error='The service restarted before this finished; ask again.')
+        JOBS.extend(old)
+    except Exception: pass
 
 # ---------- HTTP ----------
 class H(BaseHTTPRequestHandler):
@@ -261,7 +422,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/health':
             up, models = ollama_up()
             return self.send_json(200, {'ok': True, 'ytdlp': bool(tool('yt-dlp')), 'ffmpeg': bool(tool('ffmpeg')), 'model': C['model'], 'model_ready': up, 'models': models, 'auth': bool(C['token'])})
-        if not self.authed(qs): return self.send_json(401, {'error': 'Wrong or missing key. Check the key in Tune Studio settings.'})
+        if not self.authed(qs): return self.send_json(401, {'error': 'Wrong or missing key. Check the key in Tutor settings.'})
         if u.path == '/search':
             try: return self.send_json(200, search((qs.get('q') or [''])[0], int((qs.get('n') or ['6'])[0])))
             except Exception as e: return self.send_json(500, {'error': str(e)})
@@ -278,9 +439,55 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             with open(path, 'rb') as f: shutil.copyfileobj(f, self.wfile)
             return
+        if u.path == '/studio':
+            q = (qs.get('q') or [''])[0].strip()
+            if not q: return self.send_json(400, {'error': 'Say which tune, player or link (q=...)'})
+            req = {'q': q}
+            for k in ('title', 'artist', 'composer', 'tunes', 'album', 'track'):
+                v = (qs.get(k) or [''])[0].strip()
+                if v: req[k] = v
+            return self.send_json(202, {'job': add_job(req)})
+        if u.path == '/studio/jobs':
+            STATUS = {'searching': 'fetching', 'downloading': 'fetching', 'analysing': 'mapping'}
+            with JOBS_LOCK: js = list(reversed(JOBS[-50:]))
+            return self.send_json(200, {'jobs': [{'id': j['id'], 'q': j['request'].get('q'), 'name': j['request'].get('tunes') or j['request'].get('title'),
+                'title': (j.get('pick') or {}).get('title'), 'status': STATUS.get(j['status'], j['status']), 'error': j.get('error'),
+                'possibleMismatch': j.get('sure') is False, 'warning': j.get('warning'), 'updated': j['updated']} for j in js]})
+        if u.path == '/studio/file':
+            jid = (qs.get('id') or [''])[0]; kind = (qs.get('kind') or ['module'])[0]
+            with JOBS_LOCK: job = next((j for j in JOBS if j['id'] == jid), None)
+            name = job and job.get('module' if kind == 'module' else 'audio')
+            if not name or kind not in ('module', 'audio'): return self.send_json(404, {'error': 'no such job or file yet'})
+            path = next((os.path.join(d, name) for d in (OUT, DONE) if os.path.exists(os.path.join(d, name))), None)
+            if not path: return self.send_json(404, {'error': 'file not on this Mac (only in iCloud Drive)'})
+            size = os.path.getsize(path)
+            self.send_response(200); self.cors()
+            self.send_header('Content-Type', 'application/json' if kind == 'module' else 'audio/mp4'); self.send_header('Content-Length', str(size)); self.end_headers()
+            with open(path, 'rb') as f: shutil.copyfileobj(f, self.wfile)
+            return
+        if u.path == '/jobs':
+            with JOBS_LOCK: return self.send_json(200, {'jobs': JOBS[-50:], 'icloud': dict(SYNC_STATE)})
         self.send_json(404, {'error': 'not found'})
+    def do_POST(self):
+        u = urllib.parse.urlparse(self.path); qs = urllib.parse.parse_qs(u.query)
+        if not self.authed(qs): return self.send_json(401, {'error': 'Wrong or missing key. Check the key in Tutor settings.'})
+        if u.path == '/studio/request':
+            q = (qs.get('q') or [''])[0].strip(); name = (qs.get('name') or [''])[0].strip()
+            if not q: return self.send_json(400, {'error': 'Say which tune, player or link (q=...)'})
+            key = (name or q).lower()
+            with JOBS_LOCK: same = next((j for j in reversed(JOBS) if (j['request'].get('tunes') or j['request']['q']).lower() == key and j['status'] != 'failed'), None)
+            job = same or add_job({'q': q, **({'tunes': name} if name else {})})
+            STATUS = {'searching': 'fetching', 'downloading': 'fetching', 'analysing': 'mapping'}
+            return self.send_json(200 if same else 202, {'id': job['id'], 'status': STATUS.get(job['status'], job['status'])})
+        if u.path != '/studio': return self.send_json(404, {'error': 'not found'})
+        try: body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0) or 0) or b'{}')
+        except ValueError: return self.send_json(400, {'error': 'bad JSON'})
+        req = {k: str(body[k]).strip() for k in ('q', 'title', 'artist', 'composer', 'tunes', 'album', 'track') if body.get(k)}
+        if not req.get('q'): return self.send_json(400, {'error': 'Say which tune, player or link (q)'})
+        return self.send_json(202, {'job': add_job(req)})
 
 def main():
+    load_jobs(); threading.Thread(target=job_worker, daemon=True).start(); threading.Thread(target=icloud_sync, daemon=True).start(); SYNC_EVENT.set()
     srv = ThreadingHTTPServer((C['host'], C['port']), H)
     log(f"Tune Fetch on http://{C['host']}:{C['port']}  model={C['model']}  yt-dlp={'yes' if tool('yt-dlp') else 'MISSING'}  ffmpeg={'yes' if tool('ffmpeg') else 'MISSING'}")
     srv.serve_forever()

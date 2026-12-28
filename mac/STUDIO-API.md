@@ -1,4 +1,7 @@
-# Studio endpoints for Tune Fetch (proposal for the mini)
+# Studio endpoints for Tune Fetch
+
+Live on the Mac mini since Dec 28, 2026 (mac/tunefetch/server.py). The mini writes modules in the format
+in MODULE.md (version 2), whose top-level fields are the ones listed below.
 
 Studio's "Ask the mini" box and its "Waiting for a recording" list call these on the same Tune Fetch
 server as /health, /search and /audio, with the same `token` query parameter. Until they exist, Studio

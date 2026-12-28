@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scores Tune Studio's analysis against tests/truth.json on the real recordings.
 // node tests/run-tests.js [audio folder, default ~/Desktop/tune-studio] [--only id,id] [--json out.json]
-// Checks per track: the number of tunes found. Lady of the Lake also: the pass length found with no form
+// Checks per track: the number of tunes found; the meter and number of parts where known. Lady of the Lake also: the pass length found with no form
 // given, the number of times through with the form given, and the octave drop after the first time through.
 'use strict';
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -23,7 +23,15 @@ for (const t of truth.tracks) {
   const file = path.join(dir, t.file), x = fs.existsSync(file) ? decode(file) : null, row = [];
   if (!x) { rows.push(`${t.id}: audio missing (${file})`); continue; }
   const a = analyzeTrack(x, SR, null), tunes = a.sp.tunes, rec = { id: t.id, tunes: tunes.length, cuts: tunes.map(u => +a.B[u.lo].toFixed(1)) };
-  check(row, 'tunes', tunes.length === t.tunes, `${tunes.length} found, ${t.tunes} known` + (tunes.length > 1 ? ` (starts ${rec.cuts.map(c => c + 's').join(', ')})` : ''));
+  if (t.tunes) check(row, 'tunes', tunes.length === t.tunes, `${tunes.length} found, ${t.tunes} known` + (tunes.length > 1 ? ` (starts ${rec.cuts.map(c => c + 's').join(', ')})` : ''));
+  if (t.meter) {
+    const m = a.r.meter; rec.meter = m;
+    check(row, 'meter', m.beatsPerBar === t.meter.beatsPerBar && m.compound === t.meter.compound && (t.meter.swung === undefined || m.swung === t.meter.swung), `${m.label} (known ${t.meter.beatsPerBar} a bar${t.meter.compound ? ', split in 3' : ''}${t.meter.swung ? ', swung' : ''})`);
+  }
+  if (t.minParts) {
+    const labels = new Set(tunes[0].res.passes.length ? tunes[0].res.passes[0].parts.map(q => q.label) : []); rec.parts = [...labels].join('');
+    check(row, 'parts in one time through', labels.size >= t.minParts, `${labels.size} (${rec.parts}), at least ${t.minParts} expected`);
+  }
   if (t.passLength) {
     const T = tunes[0].res.T; rec.T = T;
     check(row, 'pass length, no form', Math.abs(T - t.passLength) <= 1, `${T} beats, ${t.passLength} known`);

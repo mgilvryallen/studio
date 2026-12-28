@@ -13,7 +13,11 @@
     6,
     8
    ],
-   "octaveDropAfterFirst": true
+   "octaveDropAfterFirst": true,
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false
+   }
   },
   {
    "id": "brightly-or-darkly-01",
@@ -126,7 +130,12 @@
     "I Ne'er Shall Wean Her",
     "Hardiman's Fancy"
    ],
-   "tunes": 2
+   "tunes": 2,
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": true
+   },
+   "meterNote": "Both tunes are double jigs (6/8)."
   },
   {
    "id": "brightly-or-darkly-11",
@@ -148,7 +157,12 @@
    "names": [
     "Humours of Glynn"
    ],
-   "tunes": 1
+   "tunes": 1,
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   },
+   "meterNote": "Humours of Glynn is a slip jig (9/8)."
   },
   {
    "id": "brightly-or-darkly-13",
@@ -195,6 +209,233 @@
     "The Bucks of Oranmore"
    ],
    "tunes": 2
+  },
+  {
+   "id": "grigsbys-hornpipe",
+   "file": "more-tunes/grigsbys-hornpipe.m4a",
+   "source": "Bruce Molsky, Poor Man's Troubles (2000), https://www.youtube.com/watch?v=PeDN02PiQjs",
+   "truth": "Gordon: a bunch of parts, 5 or 6 maybe. Checked loosely: at least 4 different parts in one time through.",
+   "tunes": 1,
+   "minParts": 4,
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false
+   }
+  },
+  {
+   "id": "wind-on-the-tor",
+   "file": "more-tunes/wind-on-the-tor.m4a",
+   "source": "Caminantes de Finisterre, Winds on the Tor (2009), https://www.youtube.com/watch?v=bFqNpic1jhw",
+   "truth": "Gordon: Winds on the Tor is a waltz. (Not yet confirmed this recording is his tune.)",
+   "tunes": 1,
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "the-butterfly",
+   "file": "more-tunes/the-butterfly.m4a",
+   "source": "peakfiddler, The Butterfly, https://www.youtube.com/watch?v=ZeP5tDroavw",
+   "truth": "Type: slip jig (9/8) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "kid-on-the-mountain",
+   "file": "more-tunes/kid-on-the-mountain.m4a",
+   "source": "peakfiddler, The Kid on the Mountain, https://www.youtube.com/watch?v=zeAKZbUACuc",
+   "truth": "Type: slip jig (9/8) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "foxhunters",
+   "file": "more-tunes/foxhunters.m4a",
+   "source": "Jeff Victor & Dirk Freymuth, The Foxhunter's / The High Road to Dublin, https://www.youtube.com/watch?v=NangvM19MmI",
+   "truth": "Type: slip jig (9/8) first (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "hardiman-the-fiddler",
+   "file": "more-tunes/hardiman-the-fiddler.m4a",
+   "source": "peakfiddler, Hardiman the Fiddler, https://www.youtube.com/watch?v=QWOaHC-f4nc",
+   "truth": "Type: slip jig (9/8) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "a-fig-for-a-kiss",
+   "file": "more-tunes/a-fig-for-a-kiss.m4a",
+   "source": "Shannon Heaton, A Fig for a Kiss, https://www.youtube.com/watch?v=DyHuV6LyorA",
+   "truth": "Type: slip jig (9/8) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "drops-of-brandy",
+   "file": "more-tunes/drops-of-brandy.m4a",
+   "source": "John Doherty, Drops of Brandy, https://www.youtube.com/watch?v=_v3rRcervgI",
+   "truth": "Type: slip jig (9/8) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": true
+   }
+  },
+  {
+   "id": "harjedalsschottis",
+   "file": "more-tunes/harjedalsschottis.m4a",
+   "source": "Emelie Waldken, Härjedalsschottis, https://www.youtube.com/watch?v=bULyQyCaDBo",
+   "truth": "Type: schottis (swung 4/4) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false,
+    "swung": true
+   }
+  },
+  {
+   "id": "skraplandschottis",
+   "file": "more-tunes/skraplandschottis.m4a",
+   "source": "Väsen, Skräplandschottis",
+   "truth": "Type: schottis (swung 4/4) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false,
+    "swung": true
+   }
+  },
+  {
+   "id": "himlens-polska",
+   "file": "more-tunes/himlens-polska.m4a",
+   "source": "Sammy Wetstein, Himlens polska, https://www.youtube.com/watch?v=mI7njTDaMpY",
+   "truth": "Type: polska (3/4, uneven beats) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "springleik-gudbrandsdal",
+   "file": "more-tunes/springleik-gudbrandsdal.m4a",
+   "source": "Nasjonalbiblioteket, Springleik frå Gudbrandsdalen, https://www.youtube.com/watch?v=0cnrDC63wh0",
+   "truth": "Type: springleik (3/4, uneven beats) (Gordon named the tune or type; slip jigs picked as well-known slip jigs).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-04-pedalpolska",
+   "file": "more-tunes/vasen-04-pedalpolska.m4a",
+   "source": "Väsen, Live in Japan (2005), Pedalpolska, https://www.youtube.com/watch?v=eNtIWnZvbg0",
+   "truth": "Type from the title: polska (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-05-fallandepolskan",
+   "file": "more-tunes/vasen-05-fallandepolskan.m4a",
+   "source": "Väsen, Live in Japan (2005), Fallandepolskan, https://www.youtube.com/watch?v=5k6RsQ5xBts",
+   "truth": "Type from the title: polska (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-06-calles-vals",
+   "file": "more-tunes/vasen-06-calles-vals.m4a",
+   "source": "Väsen, Live in Japan (2005), Calles vals, https://www.youtube.com/watch?v=p-Sd9Ww77rw",
+   "truth": "Type from the title: waltz (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-07-glada-polskan",
+   "file": "more-tunes/vasen-07-glada-polskan.m4a",
+   "source": "Väsen, Live in Japan (2005), Glada polskan, https://www.youtube.com/watch?v=L0Ss9IEZvDM",
+   "truth": "Type from the title: polska (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-09-slangpolska",
+   "file": "more-tunes/vasen-09-slangpolska.m4a",
+   "source": "Väsen, Live in Japan (2005), Slängpolska efter Byss-Calle, https://www.youtube.com/watch?v=nG8wdxPl-OU",
+   "truth": "Type from the title: slängpolska (3/4, even sixteenths).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-10-polska-pa-overvaningen",
+   "file": "more-tunes/vasen-10-polska-pa-overvaningen.m4a",
+   "source": "Väsen, Live in Japan (2005), Polska på övervåningen, https://www.youtube.com/watch?v=wTVfR44QeK8",
+   "truth": "Type from the title: polska (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-11-bromanders",
+   "file": "more-tunes/vasen-11-bromanders.m4a",
+   "source": "Väsen, Live in Japan (2005), Bromanders 100-års polska, https://www.youtube.com/watch?v=EBOGzWVNKkQ",
+   "truth": "Type from the title: polska (3/4).",
+   "meter": {
+    "beatsPerBar": 3,
+    "compound": false
+   }
+  },
+  {
+   "id": "vasen-13-nipponpolka",
+   "file": "more-tunes/vasen-13-nipponpolka.m4a",
+   "source": "Väsen, Live in Japan (2005), Nipponpolka, https://www.youtube.com/watch?v=6VWskD7_LQc",
+   "truth": "Type from the title: polka (2/4).",
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false
+   }
+  },
+  {
+   "id": "master-crowleys",
+   "file": "more-tunes/master-crowleys.m4a",
+   "source": "Cormac Begley, Master Crowley's Reel",
+   "truth": "A single reel, AABB of 8-bar parts: 64 beats a time through.",
+   "tunes": 1,
+   "passLength": 64,
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false
+   }
+  },
+  {
+   "id": "star-of-munster",
+   "file": "more-tunes/star-of-munster.m4a",
+   "source": "Mossie Martin, The Star of Munster (Reel)",
+   "truth": "A reel.",
+   "meter": {
+    "beatsPerBar": 2,
+    "compound": false
+   }
   }
  ]
 }
