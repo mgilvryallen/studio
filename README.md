@@ -1,7 +1,26 @@
 # Studio
 
-Tune Studio: learn tunes by ear from recordings. It finds each tune in a track, its times through, parts,
-phrases, meter, tempo and octave changes.
+A practice studio for fiddle tunes, at mgilvryallen.github.io/studio/. Open a recording and it finds
+each time through (octave drops and tempo jumps included), the parts, phrases and beats, and the tunes
+in a set. Loop any phrase, slow it down, keep albums. It syncs across devices through the private gist
+the Tunes app already uses, and links both ways with Tunes.
 
-The page will be served at https://mgilvryallen.github.io/studio. Your collection syncs through your private
-gist; recordings and their analysis arrive in iCloud Drive/Tune Studio from the Mac mini.
+## Layout
+- `src/` the page, in parts; `build.py` inlines them into `index.html` (one file, works offline).
+- `test/` Node tests with a fake DOM: `node test/test_studio.js` (tie-ins, sync, albums), `test_page.js`,
+  `test_passes.js`, `test_sets.js`, `test_real.js`.
+- `mac/` the Mac mini side: studio-cli (the same analysis, from the command line), Tune Fetch,
+  the real-track tests, and STUDIO-API.md (what Studio asks the mini for).
+- `fonts/`, `icons/`, `manifest.webmanifest`, `sw.js` as in the other apps.
+- `tunes-patch/` the matching change for the Tunes app. `front-page/` the apps.json entry and
+  levels.js for mgilvryallen.github.io. `docs/app-format.md` the drill-in extension of the app format.
+
+## Build
+`python3 build.py` then commit `index.html` with the sources. Bump `CACHE` in sw.js when you ship.
+`python3 mac/build-cli.py` rebuilds mac/studio-cli.js from src/analysis.js.
+
+## Data
+- Recordings stay on each device; only maps, names, loops, albums and history cards sync
+  (tune-studio.json in the Tunes gist). The GitHub token only ever goes to api.github.com.
+- The Session: the page may call its web API from your device. No Claude session reads its tunes.csv
+  (its license forbids AI use).

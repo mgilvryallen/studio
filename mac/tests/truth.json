@@ -1,0 +1,200 @@
+{
+ "about": "Known answers for Tune Studio's analysis on real recordings. Audio is not in the repository: download each source into the audio folder under the file name given (see STUDIO-CLI.md), then run node tests/run-tests.js <audio folder>.",
+ "tracks": [
+  {
+   "id": "lady-of-the-lake",
+   "file": "lady-of-the-lake.m4a",
+   "source": "Nora Brown & Stephanie Coleman, Lady of the Lake (2023 EP), https://www.youtube.com/watch?v=dOK1bsM-GoU",
+   "truth": "Gordon: one tune, AABB, A phrases of 4 5 4 4 beats, B 4 4 4 4; after a couple of times through they drop an octave and speed up a lot.",
+   "tunes": 1,
+   "passLength": 66,
+   "form": "A(4 5 4 4) A B(4 4 4 4) B",
+   "passesWithForm": [
+    6,
+    8
+   ],
+   "octaveDropAfterFirst": true
+  },
+  {
+   "id": "brightly-or-darkly-01",
+   "file": "brightly-or-darkly/01.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 1, https://www.youtube.com/watch?v=UraW_zL-fIM",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Sir George MacKenzie",
+    "Monaghan Twig",
+    "Seán Sa Cheo"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-02",
+   "file": "brightly-or-darkly/02.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 2, https://www.youtube.com/watch?v=-IXCOv9BNPg",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "An Spailpín Fánach",
+    "Step It out Joe"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-03",
+   "file": "brightly-or-darkly/03.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 3, https://www.youtube.com/watch?v=qLV81da3FWE",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Pride of Roxbury",
+    "Paddy Joe Tighe's",
+    "The Road to Town"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-04",
+   "file": "brightly-or-darkly/04.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 4, https://www.youtube.com/watch?v=G3jyDesHtk4",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "From Galway to Dublin",
+    "The Harp and Shamrock"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-05",
+   "file": "brightly-or-darkly/05.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 5, https://www.youtube.com/watch?v=AtEzJOhbYWQ",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Maeve's",
+    "Dinny O'brien's",
+    "Carraigín Ruadh"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-06",
+   "file": "brightly-or-darkly/06.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 6, https://www.youtube.com/watch?v=51OSGKqElb8",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Allistrum's",
+    "Ned Kelly's"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-07",
+   "file": "brightly-or-darkly/07.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 7, https://www.youtube.com/watch?v=IYpyQSKj60A",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "The Maids of Mitchelstown",
+    "Callaghan's"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-08",
+   "file": "brightly-or-darkly/08.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 8, https://www.youtube.com/watch?v=Ro2_rde9jds",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Joe Bane's",
+    "Ah Surely"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-09",
+   "file": "brightly-or-darkly/09.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 9, https://www.youtube.com/watch?v=zAn6bxCrYvA",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Matt Peoples'",
+    "The Rookery"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-10",
+   "file": "brightly-or-darkly/10.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 10, https://www.youtube.com/watch?v=htpQTjZXzZA",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "I Ne'er Shall Wean Her",
+    "Hardiman's Fancy"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-11",
+   "file": "brightly-or-darkly/11.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 11, https://www.youtube.com/watch?v=9ydyP3G4pCU",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "The Haymaker",
+    "Return to Camden Town",
+    "My Maryanne"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-12",
+   "file": "brightly-or-darkly/12.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 12, https://www.youtube.com/watch?v=9wrj6_TeyhI",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Humours of Glynn"
+   ],
+   "tunes": 1
+  },
+  {
+   "id": "brightly-or-darkly-13",
+   "file": "brightly-or-darkly/13.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 13, https://www.youtube.com/watch?v=0dfOPFnnrEY",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Kitty Got a Clinking Coming from the Fair",
+    "Flowers of Red Mill",
+    "The Strawberry Blossom"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-14",
+   "file": "brightly-or-darkly/14.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 14, https://www.youtube.com/watch?v=2a3sFqTTo_8",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Paddy Sean Nancy's",
+    "The Leitrim Thrush",
+    "The Holy Land"
+   ],
+   "tunes": 3
+  },
+  {
+   "id": "brightly-or-darkly-15",
+   "file": "brightly-or-darkly/15.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 15, https://www.youtube.com/watch?v=J87266l09nY",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "The Morning Thrush",
+    "Spike Island Lasses"
+   ],
+   "tunes": 2
+  },
+  {
+   "id": "brightly-or-darkly-16",
+   "file": "brightly-or-darkly/16.m4a",
+   "source": "Nathan Gourley & Laura Feddersen, Brightly or Darkly (2022) track 16, https://www.youtube.com/watch?v=mD19RcUoVg8",
+   "truth": "Tune names from the album's track list.",
+   "names": [
+    "Collier's",
+    "The Bucks of Oranmore"
+   ],
+   "tunes": 2
+  }
+ ]
+}
