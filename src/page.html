@@ -291,6 +291,12 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-r
       <button id="dblT" title="Beats are twice too slow">×2</button>
       <button id="tapMode">Tap along…</button>
     </div>
+    <div class="row tight">
+      <span class="hint">Nudge the beats</span>
+      <button id="nudgeL" title="Move every beat a little earlier: one note of the grid (a 16th in a reel or hornpipe)">◀ earlier</button>
+      <button id="nudgeR" title="Move every beat a little later: one note of the grid (a 16th in a reel or hornpipe)">later ▶</button>
+      <span class="hint" id="nudgeInfo"></span>
+    </div>
     <div id="tapBox" class="hide">
       <p class="hint">Play the recording and tap on every beat, starting on a beat one. After 8 taps the grid follows you. Speed can be anything.</p>
       <button id="tapbtn">Tap</button>

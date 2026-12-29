@@ -51,7 +51,7 @@
     {
       if (!S.id) return;
       saveTune();
-      const st = { id: S.id, name: S.name, dur: Math.round(S.dur * 100) / 100, updated: Date.now(), beatsT: S.beats.length ? S.beats.map(t => Math.round(t * 1000) / 1000) : (S.savedBeats || []), speed: S.speed, semis: S.semis, cents: S.cents, loop: S.loop, echo: S.echo, per: S.per, sub: S.sub, oneIdx: S.oneIdx, oneManual: S.oneManual, periodFrames: S.periodFrames, labels: S.labels, cols: S.cols, loops: S.loops, parts: S.parts, passInfo: S.passInfo, passSel: S.passSel, formTyped: S.formTyped, beatOpt: S.beatOpt, tunes: S.tunes, tuneSel: S.tuneSel, keyName: S.an && S.an.key[0] ? S.an.key[0].name : (S.keyName || ''), module: S.module || undefined, rhythm: $('#rhythm').value, tr: [$('#trStart').value, $('#trStep').value, $('#trEvery').value, $('#trEnd').value] };
+      const st = { id: S.id, name: S.name, dur: Math.round(S.dur * 100) / 100, updated: Date.now(), beatsT: S.beats.length ? S.beats.map(t => Math.round(t * 1000) / 1000) : (S.savedBeats || []), speed: S.speed, semis: S.semis, cents: S.cents, loop: S.loop, echo: S.echo, per: S.per, sub: S.sub, oneIdx: S.oneIdx, oneManual: S.oneManual, beatNudge: S.beatNudge || 0, periodFrames: S.periodFrames, labels: S.labels, cols: S.cols, loops: S.loops, parts: S.parts, passInfo: S.passInfo, passSel: S.passSel, formTyped: S.formTyped, beatOpt: S.beatOpt, tunes: S.tunes, tuneSel: S.tuneSel, keyName: S.an && S.an.key[0] ? S.an.key[0].name : (S.keyName || ''), module: S.module || undefined, rhythm: $('#rhythm').value, tr: [$('#trStart').value, $('#trStep').value, $('#trEvery').value, $('#trEnd').value] };
       DB.put('sessions', st).then(() => syncSoon()).catch(() => {});
     }
   }
@@ -163,7 +163,7 @@
   function applySession(s) {
     S.speed = s.speed || 1; S.semis = s.semis || 0; S.cents = s.cents || 0; S.echo = !!s.echo;
     if (s.loop) S.loop = { a: s.loop.a, b: s.loop.b, on: !!s.loop.on };
-    S.per = s.per || 2; S.sub = s.sub || 4; S.oneIdx = s.oneIdx || 0; S.oneManual = !!s.oneManual; S.periodFrames = s.periodFrames || 0;
+    S.per = s.per || 2; S.sub = s.sub || 4; S.oneIdx = s.oneIdx || 0; S.oneManual = !!s.oneManual; S.beatNudge = s.beatNudge || 0; showNudge(); S.periodFrames = s.periodFrames || 0;
     S.labels = s.labels || []; S.cols = s.cols || 8; S.loops = s.loops || []; S.parts = s.parts || []; S.partsSaved = !!s.parts && !!s.passInfo;
     S.passInfo = s.passInfo || null; S.passSel = s.passSel || 0; S.formTyped = s.formTyped || null; S.beatOpt = s.beatOpt || { factor: 1, prefer: 0 };
     S.keyName = s.keyName || ''; S.module = s.module || null;
@@ -187,10 +187,10 @@
     w.postMessage({ type: 'analyze', chs, sr }, chs.map(c => c.buffer));
   }
   function onAnalysis(r) {
-    S.an = r;
+    S.an = r; S.beatBase = null;
     $('#progressWrap').classList.add('hide');
     S.periodFrames = r.fps * 60 / r.bpm;
-    if (S.savedBeats) { S.beats = S.savedBeats.slice(); S.savedBeats = null; } // the same beat grid on every device, so saved parts and loops line up
+    if (S.savedBeats) { S.beats = S.savedBeats.slice(); S.savedBeats = null; if (r.beatIdx && r.beatIdx.length === S.beats.length) r.beatIdx = Int32Array.from(S.beats.map(t => Math.max(0, Math.round((t - r.offset) * r.fps)))); } // the same beat grid on every device, so saved parts and loops line up
     else if (S.beatOpt.factor !== 1 || S.beatOpt.prefer) rebeat(); // you corrected the beats last time
     else S.beats = Array.from(r.beats);
     if (!S.oneManual) autoOne();
@@ -218,7 +218,7 @@
     const r = S.an; if (!r) return;
     const o = S.beatOpt, tb = TLA.trackBeats(r.envZ, r.fps, o.prefer || 115, o.factor || 1, o.prefer ? 160 : undefined);
     r.beatIdx = Int32Array.from(tb.idx);
-    S.beats = tb.idx.map(i => i / r.fps + r.offset);
+    S.beats = tb.idx.map(i => i / r.fps + r.offset); S.beatNudge = 0; S.beatBase = null; showNudge();
     const d = []; for (let i = 1; i < tb.idx.length; i++) d.push(tb.idx[i] - tb.idx[i - 1]); d.sort((a, b) => a - b);
     if (d.length) S.periodFrames = d[d.length >> 1];
   }
@@ -487,8 +487,10 @@
   function parseForm(txt, defBars) {
     const ph = TLA.parsePhraseForm(txt, 2 * S.per); if (ph) return ph;
     txt = String(txt).trim().toUpperCase(); const m = txt.match(/^([A-Z\s]+?)\s*(\d+)$/); if (m && !/\d/.test(m[1])) { defBars = +m[2]; txt = m[1]; }
+    // a bare letter keeps the length that part has now ("A B C D A F" after "A B C D E F" keeps F's 14 bars)
+    const known = {}; if (!m) (S.passInfo && S.passInfo.form || []).forEach(f => { if (!known[f.label]) known[f.label] = f.phrases.slice(); });
     const out = []; const re = /([A-Z])\s*(\d+)?/g; let r;
-    while ((r = re.exec(txt))) { const bars = r[2] ? +r[2] : defBars; if (bars > 0) out.push({ label: r[1], phrases: TLA.splitPhrases(bars * S.per, 2 * S.per) }); }
+    while ((r = re.exec(txt))) { if (!r[2] && known[r[1]]) { out.push({ label: r[1], phrases: known[r[1]].slice() }); continue; } const bars = r[2] ? +r[2] : defBars; if (bars > 0) out.push({ label: r[1], phrases: TLA.splitPhrases(bars * S.per, 2 * S.per) }); }
     return out;
   }
   function formText(form) {
@@ -823,6 +825,18 @@
     if (S.parts.length) { const bi = barAt(t); if (bi >= 0) { const d = i - BARS[bi].bi; if (Math.abs(d) < S.per) shiftParts(d); } }
     S.oneIdx = i; S.oneManual = true; gridChanged(); sendLoop();
   };
+  // Nudge every beat earlier or later by one note of the grid (1/sub of a beat: a 16th in a reel or hornpipe)
+  function nudgeBeats(d) {
+    if (S.beats.length < 2) return;
+    if (!S.beatBase || S.beatBase.length !== S.beats.length) { S.beatBase = S.beats.slice(); S.baseNudge = S.beatNudge || 0; } // nudges count from here, so ◀ undoes ▶ exactly
+    const B = S.beatBase, n = B.length, k = (S.beatNudge || 0) + d - S.baseNudge, f = k / S.sub;
+    S.beats = B.map((t, i) => { const gap = k > 0 ? (i + 1 < n ? B[i + 1] - t : t - B[i - 1]) : (i > 0 ? t - B[i - 1] : B[1] - t); return Math.max(0, Math.min(S.dur, t + f * gap)); });
+    if (S.an) S.an.beatIdx = Int32Array.from(S.beats.map(t => Math.max(0, Math.round((t - S.an.offset) * S.an.fps))));
+    S.beatNudge = (S.beatNudge || 0) + d; showNudge(); gridChanged(); sendLoop();
+  }
+  function showNudge() { const el = $('#nudgeInfo'); if (!el) return; const v = S.beatNudge || 0, note = { 4: '16th', 3: '8th', 2: '8th' }[S.sub] || '1/' + S.sub + ' beat'; el.textContent = v ? 'beats moved ' + Math.abs(v) + ' × ' + note + (v < 0 ? ' earlier' : ' later') : ''; }
+  $('#nudgeL').onclick = () => nudgeBeats(-1);
+  $('#nudgeR').onclick = () => nudgeBeats(1);
   $('#shiftL').onclick = () => { if (!shiftParts(-1)) S.oneIdx -= 1; S.oneManual = true; gridChanged(); sendLoop(); };
   $('#shiftR').onclick = () => { if (!shiftParts(1)) S.oneIdx += 1; S.oneManual = true; gridChanged(); sendLoop(); };
   const refit = () => { if (S.tunes.length > 1) findTunes(); else if (S.parts.length || S.passInfo) layout(S.formTyped, true); else gridChanged(); };
@@ -1399,5 +1413,5 @@
   writeIndex(); route();
   if ('serviceWorker' in navigator && onPages) navigator.serviceWorker.register('sw.js').catch(() => {});
   requestAnimationFrame(frame);
-  window.__TL = S; // for debugging in the console
+  window.__TL = S; window.__TLdo = { openBlob, applyForm, parseForm, formText, bars: () => BARS, passParts }; // for debugging in the console
 })();
