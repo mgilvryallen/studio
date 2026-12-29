@@ -1282,10 +1282,16 @@
   // but GitHub). It carries what you've made: each recording's beats, tunes, forms, parts and loops, and your
   // albums. Not the audio: open the file on each device (iCloud Drive works); it's matched by name and length.
   const SYNC_FILE = 'tune-studio.json', TOMB_KEY = 'tuneStudioDeleted', SYNC_AT = 'tuneStudioSyncedAt';
-  const syncConf = () => { const c = lsGet(TUNES_SYNC); return c && c.token && c.gistId ? c : null; };
+  // In the Mac app (mac/app), the same record lives in iCloud Drive › Tune Studio as studio-data.json, next to
+  // the audio and the mini's modules, so both Macs share recordings and everything made from them, with no token.
+  const MACAPP = location.protocol === 'studio:' && window.webkit && webkit.messageHandlers && webkit.messageHandlers.studioMac;
+  const MAC_DATA = 'studio-data.json';
+  const macCall = (op, a) => MACAPP.postMessage(Object.assign({ op }, a || {}));
+  const libURL = name => 'lib/' + encodeURIComponent(name) + '?t=' + Date.now();
+  const syncConf = () => { if (MACAPP) return { mac: true }; const c = lsGet(TUNES_SYNC); return c && c.token && c.gistId ? c : null; };
   function tomb(id) { const t = lsGet(TOMB_KEY) || {}; t[id] = Date.now(); try { localStorage.setItem(TOMB_KEY, JSON.stringify(t)); } catch (e) {} }
-  let syncTimer = 0, syncing = null;
-  function syncSoon() { if (!syncConf()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 4000); }
+  let syncTimer = 0, syncing = null, syncAgain = false;
+  function syncSoon() { if (!syncConf()) return; if (syncing) { syncAgain = true; return; } clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 4000); }
   function syncPill(txt) { const p = $('#syncPill'); if (p) p.textContent = txt; }
   async function syncNow() {
     const conf = syncConf();
@@ -1294,8 +1300,9 @@
     syncing = (async () => {
       try {
         syncPill('syncing…');
-        const g = await gh('/gists/' + conf.gistId, conf.token), f = g.files[SYNC_FILE];
-        let txt = f ? f.content : ''; if (f && f.truncated) txt = await (await fetch(f.raw_url)).text();
+        let txt = '', f = null;
+        if (conf.mac) { const r = await fetch(libURL(MAC_DATA)); txt = r.ok ? await r.text() : ''; f = txt ? {} : null; }
+        else { const g = await gh('/gists/' + conf.gistId, conf.token); f = g.files[SYNC_FILE]; txt = f ? f.content : ''; if (f && f.truncated) txt = await (await fetch(f.raw_url)).text(); }
         const remote = txt ? JSON.parse(txt) : {};
         const R = { app: 'tune-studio', version: 1, sessions: remote.sessions || {}, albums: remote.albums || {}, deleted: Object.assign({}, remote.deleted || {}, lsGet(TOMB_KEY) || {}) };
         let changedRemote = !f, changedLocal = false;
@@ -1321,17 +1328,52 @@
           if (lc) lsSet(HIST_KEY, LH);
           R.index = await writeIndex(); if (JSON.stringify(R.index) !== JSON.stringify(remote.index || {})) changedRemote = true;
         }
-        if (changedRemote) await gh('/gists/' + conf.gistId, conf.token, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: JSON.stringify(R) } } }) });
+        if (changedRemote) { if (conf.mac) await macCall('write', { name: MAC_DATA, text: JSON.stringify(R) }); else await gh('/gists/' + conf.gistId, conf.token, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: JSON.stringify(R) } } }) }); }
+        if (conf.mac) { const n = await macLibrary(R.deleted); if (n.got) changedLocal = true; }
         try { localStorage.setItem(SYNC_AT, String(Date.now())); localStorage.setItem(TOMB_KEY, '{}'); } catch (e) {}
         syncPill('synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
         if (changedLocal && !S.dur) { showAlbums(); showLibrary(); }
         return true;
       } catch (e) { syncPill('sync failed: ' + (e && e.message || e)); return false; }
-      finally { syncing = null; }
+      finally { syncing = null; if (syncAgain) { syncAgain = false; syncSoon(); } }
     })();
     return syncing;
   }
   $('#syncBtn').onclick = () => syncNow();
+  // Mac app: recordings live in the iCloud folder. Bring in any this Mac doesn't have (with the mini's map if
+  // there is one and no map here yet), and put any recording opened here into the folder for the other Mac.
+  const AUDIO_RE = /\.(m4a|mp3|wav|aac|flac|ogg|opus|webm|mp4|mov|caf|aif|aiff)$/i;
+  const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',', 2)[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+  async function macLibrary(deleted) {
+    const list = await macCall('list'), files = await DB.all('files'), sessIds = new Set((await DB.all('sessions')).map(x => x.id));
+    const have = new Set(files.map(f => f.id)), names = new Set(list.map(x => x.name)), mods = {};
+    list.filter(x => /\.tune\.json$/i.test(x.name)).forEach(x => { mods[x.name.replace(/\.tune\.json$/i, '').toLowerCase()] = x.name; });
+    const todo = list.filter(x => AUDIO_RE.test(x.name) && !have.has(x.name + '|' + x.size) && !(deleted && deleted[x.name + '|' + x.size] >= x.mtime));
+    let got = 0, sent = 0;
+    for (const x of todo) {
+      syncPill('getting ' + (got + 1) + ' of ' + todo.length + '…');
+      try {
+        const r = await fetch(libURL(x.name)); if (!r.ok) continue;
+        const blob = await r.blob(), id = x.name + '|' + blob.size, mname = mods[x.name.replace(/\.[a-z0-9]+$/i, '').toLowerCase()];
+        if (mname && !sessIds.has(id)) { const mod = await (await fetch(libURL(mname))).json(); await importModule(mod, blob, x.name); }
+        else await DB.put('files', { id, name: x.name, size: blob.size, type: blob.type || 'audio/mp4', added: Date.now(), opened: 0, blob });
+        got++;
+      } catch (e) { (window.__macLibErrors = window.__macLibErrors || []).push(x.name + ': ' + (e && e.message || e)); }
+    }
+    for (const f of files) {
+      if (!f.blob || names.has(f.name) || f.size > 150e6) continue;
+      syncPill('saving ' + f.name + ' to iCloud…');
+      try { await macCall('write', { name: f.name, b64: await toB64(f.blob) }); sent++; } catch (e) {}
+    }
+    if (got) { showAlbums(); showLibrary(); }
+    return { got, sent };
+  }
+  if (MACAPP) {
+    const h = $('#syncHint'); if (h) h.textContent = 'This Mac app keeps your recordings, maps, loops and albums in iCloud Drive › Tune Studio, so your other Mac sees the same ones. The Mac mini puts the tunes it fetches there too.';
+    if ($('#syncSet')) $('#syncSet').classList.add('hide');
+    const v = $('#ver'); if (v) v.textContent += ' · Mac app';
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  }
   $('#syncConnect').onclick = async () => {
     const token = $('#syncTok').value.trim(), msg = $('#syncSetMsg'); if (!token) { msg.textContent = 'Paste a GitHub token first.'; return; }
     msg.textContent = 'Looking for your Tunes sync gist…';
@@ -1350,7 +1392,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && syncConf()) { clearTimeout(syncTimer); syncNow(); } });
 /*LINK*/
   loadMine();
-  window.__TLsync = { syncNow, tomb, DB };
+  window.__TLsync = { syncNow, tomb, DB, importModule, macLibrary: MACAPP ? macLibrary : null };
   showAlbums();
   showLibrary();
   syncPill(syncConf() ? 'ready' : 'this device only'); if (syncConf()) syncNow();
