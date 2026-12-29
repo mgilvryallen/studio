@@ -1049,13 +1049,13 @@
       const r = await fetch(macURL('health')); const d = await r.json();
       const missing = [!d.ytdlp && 'yt-dlp', !d.ffmpeg && 'ffmpeg'].filter(Boolean);
       $('#macPill').textContent = missing.length ? 'Mac needs ' + missing.join(' and ') : 'connected' + (d.model_ready ? ' · ' + d.model : ' · no model');
-    } catch (e) { $('#macPill').textContent = 'not reachable'; }
+    } catch (e) { $('#macPill').textContent = 'not reachable'; $('#macOut').innerHTML = '<p class="hint">' + esc(macErr(e)) + '</p>'; }
   }
   $('#macAddr').value = macConf().addr || ''; $('#macKey').value = macConf().key || '';
   $('#macSave').onclick = () => { try { localStorage.setItem('tl-mac', JSON.stringify({ addr: $('#macAddr').value.trim(), key: $('#macKey').value.trim() })); } catch (e) {} macCheck(); };
   $('#macGo').onclick = async () => {
     const q = $('#macIn').value.trim(), box = $('#macOut'); if (!q) return;
-    if (!macConf().addr) { box.innerHTML = '<p class="hint">Open Settings below and enter your Mac’s address and key first.</p>'; return; }
+    if (!macConf().addr) { box.innerHTML = '<p class="hint">Enter your Mac’s address and key in Settings below first.</p>'; $('#macSet').open = true; return; }
     box.innerHTML = '<p class="hint">Looking… (the model and searches can take 10 to 40 seconds)</p>';
     try {
       const r = await fetch(macURL('search', { q })); const d = await r.json();
@@ -1289,7 +1289,7 @@
   function syncPill(txt) { const p = $('#syncPill'); if (p) p.textContent = txt; }
   async function syncNow() {
     const conf = syncConf();
-    if (!conf) { syncPill('this device only'); return false; }
+    if (!conf) { syncPill('this device only'); const h = $('#syncSetMsg'); if (h) h.textContent = 'Not set up on this device yet: paste your GitHub token above and press Connect.'; if ($('#syncSet')) $('#syncSet').open = true; return false; }
     if (syncing) return syncing;
     syncing = (async () => {
       try {
@@ -1332,6 +1332,21 @@
     return syncing;
   }
   $('#syncBtn').onclick = () => syncNow();
+  $('#syncConnect').onclick = async () => {
+    const token = $('#syncTok').value.trim(), msg = $('#syncSetMsg'); if (!token) { msg.textContent = 'Paste a GitHub token first.'; return; }
+    msg.textContent = 'Looking for your Tunes sync gist…';
+    try {
+      const user = await gh('/user', token); let found = null;
+      for (let page = 1; page <= 5 && !found; page++) {
+        const gs = await gh('/gists?per_page=100&page=' + page, token); if (!gs.length) break;
+        found = gs.find(g => g.files && g.files[TUNES_FILE]) || gs.find(g => g.files && g.files[SYNC_FILE]);
+      }
+      if (!found) { msg.textContent = 'No Tunes sync gist on ' + user.login + '’s account. Set up Sync in the Tunes app first (same token), then try again.'; return; }
+      try { localStorage.setItem(TUNES_SYNC, JSON.stringify(Object.assign({}, lsGet(TUNES_SYNC) || {}, { token, gistId: found.id, login: user.login }))); } catch (e) {}
+      $('#syncTok').value = ''; msg.textContent = 'Connected as ' + user.login + '.';
+      await loadMine(); await syncNow();
+    } catch (e) { msg.textContent = 'Couldn’t connect: ' + (e && e.message || e) + (/accept/.test(String(e && e.message)) ? ' Check the token is right and has the gist permission.' : ''); }
+  };
   document.addEventListener('visibilitychange', () => { if (document.hidden && syncConf()) { clearTimeout(syncTimer); syncNow(); } });
 /*LINK*/
   loadMine();

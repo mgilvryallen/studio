@@ -1490,6 +1490,11 @@ self.onmessage = e => {
     <p class="hint">Choose all of an album's tracks at once. Tracks are put in order by file name (so 01, 02… works), and you can move them. Each track's set is split into its tunes, in set order.</p>
     <div class="row tight"><input type="text" id="albumName" class="grow" placeholder="Album name, like Brightly or Darkly"><button id="albumBtn">Choose its tracks</button>
       <input type="file" id="albumFiles" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide"></div>
+    <details id="syncSet"><summary class="hint">Sync setup</summary>
+      <p class="hint">A home-screen copy of Studio keeps its own storage, so it doesn't see the sync you set up in Tunes. Paste the same GitHub token here (one with the gist permission) and Studio finds your Tunes sync gist.</p>
+      <div class="row tight"><input type="password" id="syncTok" class="grow" placeholder="GitHub token" autocapitalize="off" autocorrect="off"><button id="syncConnect">Connect</button></div>
+      <p class="hint" id="syncSetMsg"></p>
+    </details>
     <div class="row tight"><button id="importBtn">Import from the mini's Tune Studio folder</button><span class="hint" id="importMsg"></span>
       <input type="file" id="importFiles" multiple accept=".json,application/json,audio/*,.m4a,.mp3,.wav" class="hide"></div>
     <p class="hint">Choose a tune's .json and its audio together (from iCloud Drive). The mini has already mapped them, so they open ready.</p>
@@ -1523,9 +1528,10 @@ self.onmessage = e => {
     <b>Fetch from my Mac</b> <span class="pill" id="macPill">not set up</span>
     <p class="hint">Paste a link, or type a tune, player, album or something vaguer. Your Mac mini looks for it (its local model turns vague requests into searches), you pick one, and the audio loads here.</p>
     <div class="row tight"><input type="text" id="macIn" class="grow" placeholder="Like: Bruce Molsky Lost Indian, or a YouTube link"><button id="macGo" class="go">Look</button><button id="macAsk" title="The mini fetches it, maps it and sends it back ready">Ask the mini</button></div>
+    <div class="row tight"><button id="macAll">Get everything the mini has made</button><span class="hint" id="macAllMsg"></span></div>
     <div id="macOut"></div>
     <div id="macJobs"></div>
-    <details><summary class="hint">Settings</summary>
+    <details id="macSet"><summary class="hint">Settings</summary>
       <div class="row tight"><input type="text" id="macAddr" class="grow" placeholder="Address, like https://your-mac.tail1234.ts.net:8443" autocapitalize="off" autocorrect="off"></div>
       <div class="row tight"><input type="text" id="macKey" class="grow" placeholder="Key from the install script" autocapitalize="off" autocorrect="off"><button id="macSave">Save and check</button></div>
       <p class="hint">Needs Tune Fetch running on the Mac (see the README) and Tailscale on this phone. Works from your own copy of this page (GitHub Pages or your site), not from inside Claude.</p>
@@ -2831,13 +2837,13 @@ self.onmessage = e => {
       const r = await fetch(macURL('health')); const d = await r.json();
       const missing = [!d.ytdlp && 'yt-dlp', !d.ffmpeg && 'ffmpeg'].filter(Boolean);
       $('#macPill').textContent = missing.length ? 'Mac needs ' + missing.join(' and ') : 'connected' + (d.model_ready ? ' · ' + d.model : ' · no model');
-    } catch (e) { $('#macPill').textContent = 'not reachable'; }
+    } catch (e) { $('#macPill').textContent = 'not reachable'; $('#macOut').innerHTML = '<p class="hint">' + esc(macErr(e)) + '</p>'; }
   }
   $('#macAddr').value = macConf().addr || ''; $('#macKey').value = macConf().key || '';
   $('#macSave').onclick = () => { try { localStorage.setItem('tl-mac', JSON.stringify({ addr: $('#macAddr').value.trim(), key: $('#macKey').value.trim() })); } catch (e) {} macCheck(); };
   $('#macGo').onclick = async () => {
     const q = $('#macIn').value.trim(), box = $('#macOut'); if (!q) return;
-    if (!macConf().addr) { box.innerHTML = '<p class="hint">Open Settings below and enter your Mac’s address and key first.</p>'; return; }
+    if (!macConf().addr) { box.innerHTML = '<p class="hint">Enter your Mac’s address and key in Settings below first.</p>'; $('#macSet').open = true; return; }
     box.innerHTML = '<p class="hint">Looking… (the model and searches can take 10 to 40 seconds)</p>';
     try {
       const r = await fetch(macURL('search', { q })); const d = await r.json();
@@ -3071,7 +3077,7 @@ self.onmessage = e => {
   function syncPill(txt) { const p = $('#syncPill'); if (p) p.textContent = txt; }
   async function syncNow() {
     const conf = syncConf();
-    if (!conf) { syncPill('this device only'); return false; }
+    if (!conf) { syncPill('this device only'); const h = $('#syncSetMsg'); if (h) h.textContent = 'Not set up on this device yet: paste your GitHub token above and press Connect.'; if ($('#syncSet')) $('#syncSet').open = true; return false; }
     if (syncing) return syncing;
     syncing = (async () => {
       try {
@@ -3114,6 +3120,21 @@ self.onmessage = e => {
     return syncing;
   }
   $('#syncBtn').onclick = () => syncNow();
+  $('#syncConnect').onclick = async () => {
+    const token = $('#syncTok').value.trim(), msg = $('#syncSetMsg'); if (!token) { msg.textContent = 'Paste a GitHub token first.'; return; }
+    msg.textContent = 'Looking for your Tunes sync gist…';
+    try {
+      const user = await gh('/user', token); let found = null;
+      for (let page = 1; page <= 5 && !found; page++) {
+        const gs = await gh('/gists?per_page=100&page=' + page, token); if (!gs.length) break;
+        found = gs.find(g => g.files && g.files[TUNES_FILE]) || gs.find(g => g.files && g.files[SYNC_FILE]);
+      }
+      if (!found) { msg.textContent = 'No Tunes sync gist on ' + user.login + '’s account. Set up Sync in the Tunes app first (same token), then try again.'; return; }
+      try { localStorage.setItem(TUNES_SYNC, JSON.stringify(Object.assign({}, lsGet(TUNES_SYNC) || {}, { token, gistId: found.id, login: user.login }))); } catch (e) {}
+      $('#syncTok').value = ''; msg.textContent = 'Connected as ' + user.login + '.';
+      await loadMine(); await syncNow();
+    } catch (e) { msg.textContent = 'Couldn’t connect: ' + (e && e.message || e) + (/accept/.test(String(e && e.message)) ? ' Check the token is right and has the gist permission.' : ''); }
+  };
   document.addEventListener('visibilitychange', () => { if (document.hidden && syncConf()) { clearTimeout(syncTimer); syncNow(); } });
   // ---------- Studio and Tunes together ----------
   // Inlined into app.js by build.py (at the LINK mark), so it shares the page's helpers.
@@ -3450,7 +3471,7 @@ self.onmessage = e => {
   // GET studio/file?id=…&kind=audio|module gets the results. See mac/STUDIO-API.md.
   let jobsTimer = 0;
   async function askMini(q, name) {
-    if (!macConf().addr) { $('#macCard') && $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); return false; }
+    if (!macConf().addr) { const o = $('#macOut'); if (o) o.innerHTML = '<p class="hint">Enter your Mac’s address and key in Settings here first.</p>'; if ($('#macSet')) $('#macSet').open = true; $('#macCard') && $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); return false; }
     try {
       const r = await fetch(macURL('studio/request', { q, name: name || q }), { method: 'POST' });
       if (r.status === 404) throw new Error('your Mac’s Tune Fetch doesn’t take Studio requests yet');
@@ -3478,6 +3499,32 @@ self.onmessage = e => {
       if (jobs.some(j => j.status !== 'done' && j.status !== 'failed')) jobsTimer = setTimeout(showJobs, 15000);
     } catch (e) { box.innerHTML = ''; }
   }
+  // everything the mini has made (its index.json), skipping what's already here
+  async function importAllFromMini() {
+    const msg = $('#macAllMsg');
+    if (!macConf().addr) { msg.textContent = 'Enter your Mac’s address and key in Settings below first.'; $('#macSet').open = true; return; }
+    try {
+      msg.textContent = 'Asking the mini…';
+      const r = await fetch(macURL('studio/library'));
+      if (r.status === 404) throw new Error('your Mac’s Tune Fetch needs updating for this');
+      if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
+      const items = (await r.json()).items || [], have = new Set((await DB.all('files')).map(f => f.name));
+      const todo = items.filter(it => it.audio && !have.has(it.audio)); let done = 0; const errs = [];
+      if (!todo.length) { msg.textContent = 'Already have all ' + items.length + '.'; return; }
+      for (const it of todo) {
+        msg.textContent = 'Getting ' + (done + errs.length + 1) + ' of ' + todo.length + ': ' + (it.title || it.audio) + '…';
+        try {
+          const mr = await fetch(macURL('studio/file', { module: it.module, kind: 'module' })); if (!mr.ok) throw new Error('module ' + mr.status);
+          const mod = await mr.json();
+          const ar = await fetch(macURL('studio/file', { module: it.module, kind: 'audio' })); if (!ar.ok) throw new Error('audio ' + ar.status);
+          await importModule(mod, await ar.blob(), it.audio); done++;
+        } catch (e) { errs.push((it.title || it.audio) + ': ' + macErr(e)); }
+      }
+      msg.textContent = 'Got ' + done + ' of ' + todo.length + '.' + (errs.length ? ' Not got: ' + errs.slice(0, 3).join('; ') + (errs.length > 3 ? ' and ' + (errs.length - 3) + ' more' : '') : '');
+      showAlbums(); showLibrary(); writeIndex();
+    } catch (e) { msg.textContent = macErr(e); }
+  }
+  if ($('#macAll')) $('#macAll').onclick = importAllFromMini;
   if ($('#macAsk')) $('#macAsk').onclick = () => { const q = $('#macIn').value.trim(); if (q) askMini(q, q); };
 
   // Tunes marked Seed or Sprout that Studio has no recording of yet: waiting here, and asked for on the mini

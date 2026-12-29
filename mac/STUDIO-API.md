@@ -13,6 +13,8 @@ says the Mac doesn't take Studio requests yet and keeps working without them.
 | `GET /studio/jobs?token=…` | Recent jobs, newest first. | `{ "jobs": [{ "id", "q", "name", "title", "status": "queued" \| "fetching" \| "mapping" \| "done" \| "failed", "error"?, "updated" }] }` |
 | `GET /studio/file?id=…&kind=module&token=…` | The job's module JSON. | JSON |
 | `GET /studio/file?id=…&kind=audio&token=…` | The job's audio. | audio bytes, `Content-Type` set |
+| `GET /studio/library?token=…` | Every module the mini has made (its index.json), for "Get everything the mini has made". | `{ "items": [{ "module", "audio", "title", "artist", "key", "meter", "tunes", "possibleMismatch" }] }` |
+| `GET /studio/file?module=<name>.tune.json&kind=module\|audio&token=…` | A library item's module or audio, by module file name. Served from the mini's outbox, its local copies or iCloud Drive › Tune Studio. | JSON or audio bytes |
 
 Notes
 - One job per tune name: asking again for a name that's queued or done returns that job.

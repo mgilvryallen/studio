@@ -333,7 +333,7 @@
   // GET studio/file?id=…&kind=audio|module gets the results. See mac/STUDIO-API.md.
   let jobsTimer = 0;
   async function askMini(q, name) {
-    if (!macConf().addr) { $('#macCard') && $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); return false; }
+    if (!macConf().addr) { const o = $('#macOut'); if (o) o.innerHTML = '<p class="hint">Enter your Mac’s address and key in Settings here first.</p>'; if ($('#macSet')) $('#macSet').open = true; $('#macCard') && $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); return false; }
     try {
       const r = await fetch(macURL('studio/request', { q, name: name || q }), { method: 'POST' });
       if (r.status === 404) throw new Error('your Mac’s Tune Fetch doesn’t take Studio requests yet');
@@ -361,6 +361,32 @@
       if (jobs.some(j => j.status !== 'done' && j.status !== 'failed')) jobsTimer = setTimeout(showJobs, 15000);
     } catch (e) { box.innerHTML = ''; }
   }
+  // everything the mini has made (its index.json), skipping what's already here
+  async function importAllFromMini() {
+    const msg = $('#macAllMsg');
+    if (!macConf().addr) { msg.textContent = 'Enter your Mac’s address and key in Settings below first.'; $('#macSet').open = true; return; }
+    try {
+      msg.textContent = 'Asking the mini…';
+      const r = await fetch(macURL('studio/library'));
+      if (r.status === 404) throw new Error('your Mac’s Tune Fetch needs updating for this');
+      if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
+      const items = (await r.json()).items || [], have = new Set((await DB.all('files')).map(f => f.name));
+      const todo = items.filter(it => it.audio && !have.has(it.audio)); let done = 0; const errs = [];
+      if (!todo.length) { msg.textContent = 'Already have all ' + items.length + '.'; return; }
+      for (const it of todo) {
+        msg.textContent = 'Getting ' + (done + errs.length + 1) + ' of ' + todo.length + ': ' + (it.title || it.audio) + '…';
+        try {
+          const mr = await fetch(macURL('studio/file', { module: it.module, kind: 'module' })); if (!mr.ok) throw new Error('module ' + mr.status);
+          const mod = await mr.json();
+          const ar = await fetch(macURL('studio/file', { module: it.module, kind: 'audio' })); if (!ar.ok) throw new Error('audio ' + ar.status);
+          await importModule(mod, await ar.blob(), it.audio); done++;
+        } catch (e) { errs.push((it.title || it.audio) + ': ' + macErr(e)); }
+      }
+      msg.textContent = 'Got ' + done + ' of ' + todo.length + '.' + (errs.length ? ' Not got: ' + errs.slice(0, 3).join('; ') + (errs.length > 3 ? ' and ' + (errs.length - 3) + ' more' : '') : '');
+      showAlbums(); showLibrary(); writeIndex();
+    } catch (e) { msg.textContent = macErr(e); }
+  }
+  if ($('#macAll')) $('#macAll').onclick = importAllFromMini;
   if ($('#macAsk')) $('#macAsk').onclick = () => { const q = $('#macIn').value.trim(); if (q) askMini(q, q); };
 
   // Tunes marked Seed or Sprout that Studio has no recording of yet: waiting here, and asked for on the mini

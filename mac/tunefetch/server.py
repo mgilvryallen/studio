@@ -455,16 +455,30 @@ class H(BaseHTTPRequestHandler):
                 'possibleMismatch': j.get('sure') is False, 'warning': j.get('warning'), 'updated': j['updated']} for j in js]})
         if u.path == '/studio/file':
             jid = (qs.get('id') or [''])[0]; kind = (qs.get('kind') or ['module'])[0]
-            with JOBS_LOCK: job = next((j for j in JOBS if j['id'] == jid), None)
-            name = job and job.get('module' if kind == 'module' else 'audio')
+            mname = os.path.basename((qs.get('module') or [''])[0])
+            name = None
+            if mname.endswith('.tune.json'):  # by module file name, for anything in the library (index.json)
+                if kind == 'module': name = mname
+                else:
+                    try: idx = json.load(open(INDEX_PATH))
+                    except Exception: idx = {}
+                    it = next((x for x in idx.get('items', []) if x.get('module') == mname), None)
+                    name = it and it.get('audio') and os.path.basename(it['audio'])
+            else:
+                with JOBS_LOCK: job = next((j for j in JOBS if j['id'] == jid), None)
+                name = job and job.get('module' if kind == 'module' else 'audio')
             if not name or kind not in ('module', 'audio'): return self.send_json(404, {'error': 'no such job or file yet'})
-            path = next((os.path.join(d, name) for d in (OUT, DONE) if os.path.exists(os.path.join(d, name))), None)
-            if not path: return self.send_json(404, {'error': 'file not on this Mac (only in iCloud Drive)'})
+            path = next((os.path.join(d, name) for d in (OUT, DONE, C['studio_dir']) if os.path.exists(os.path.join(d, name))), None)
+            if not path: return self.send_json(404, {'error': 'file not found on the Mac or in iCloud Drive'})
             size = os.path.getsize(path)
             self.send_response(200); self.cors()
             self.send_header('Content-Type', 'application/json' if kind == 'module' else 'audio/mp4'); self.send_header('Content-Length', str(size)); self.end_headers()
             with open(path, 'rb') as f: shutil.copyfileobj(f, self.wfile)
             return
+        if u.path == '/studio/library':  # every module the mini has made (index.json), for "Import everything"
+            try: idx = json.load(open(INDEX_PATH))
+            except Exception: idx = {'items': []}
+            return self.send_json(200, {'items': idx.get('items', []), 'updated': idx.get('updated')})
         if u.path == '/jobs':
             with JOBS_LOCK: return self.send_json(200, {'jobs': JOBS[-50:], 'icloud': dict(SYNC_STATE)})
         self.send_json(404, {'error': 'not found'})

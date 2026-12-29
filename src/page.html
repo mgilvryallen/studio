@@ -143,6 +143,11 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-r
     <p class="hint">Choose all of an album's tracks at once. Tracks are put in order by file name (so 01, 02… works), and you can move them. Each track's set is split into its tunes, in set order.</p>
     <div class="row tight"><input type="text" id="albumName" class="grow" placeholder="Album name, like Brightly or Darkly"><button id="albumBtn">Choose its tracks</button>
       <input type="file" id="albumFiles" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide"></div>
+    <details id="syncSet"><summary class="hint">Sync setup</summary>
+      <p class="hint">A home-screen copy of Studio keeps its own storage, so it doesn't see the sync you set up in Tunes. Paste the same GitHub token here (one with the gist permission) and Studio finds your Tunes sync gist.</p>
+      <div class="row tight"><input type="password" id="syncTok" class="grow" placeholder="GitHub token" autocapitalize="off" autocorrect="off"><button id="syncConnect">Connect</button></div>
+      <p class="hint" id="syncSetMsg"></p>
+    </details>
     <div class="row tight"><button id="importBtn">Import from the mini's Tune Studio folder</button><span class="hint" id="importMsg"></span>
       <input type="file" id="importFiles" multiple accept=".json,application/json,audio/*,.m4a,.mp3,.wav" class="hide"></div>
     <p class="hint">Choose a tune's .json and its audio together (from iCloud Drive). The mini has already mapped them, so they open ready.</p>
@@ -176,9 +181,10 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-r
     <b>Fetch from my Mac</b> <span class="pill" id="macPill">not set up</span>
     <p class="hint">Paste a link, or type a tune, player, album or something vaguer. Your Mac mini looks for it (its local model turns vague requests into searches), you pick one, and the audio loads here.</p>
     <div class="row tight"><input type="text" id="macIn" class="grow" placeholder="Like: Bruce Molsky Lost Indian, or a YouTube link"><button id="macGo" class="go">Look</button><button id="macAsk" title="The mini fetches it, maps it and sends it back ready">Ask the mini</button></div>
+    <div class="row tight"><button id="macAll">Get everything the mini has made</button><span class="hint" id="macAllMsg"></span></div>
     <div id="macOut"></div>
     <div id="macJobs"></div>
-    <details><summary class="hint">Settings</summary>
+    <details id="macSet"><summary class="hint">Settings</summary>
       <div class="row tight"><input type="text" id="macAddr" class="grow" placeholder="Address, like https://your-mac.tail1234.ts.net:8443" autocapitalize="off" autocorrect="off"></div>
       <div class="row tight"><input type="text" id="macKey" class="grow" placeholder="Key from the install script" autocapitalize="off" autocorrect="off"><button id="macSave">Save and check</button></div>
       <p class="hint">Needs Tune Fetch running on the Mac (see the README) and Tailscale on this phone. Works from your own copy of this page (GitHub Pages or your site), not from inside Claude.</p>
