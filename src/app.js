@@ -379,7 +379,7 @@
     if (BARS.length) {
       g.fillStyle = css('--line');
       for (const b of BARS) g.fillRect(Math.round(b.a / S.dur * W), 0, 1, H);
-      g.fillStyle = css('--acc'); g.font = (11 * (window.devicePixelRatio || 1)) + 'px Georgia';
+      g.fillStyle = css('--acc'); g.font = (11 * (window.devicePixelRatio || 1)) + 'px -apple-system, system-ui, sans-serif';
       if (S.parts.length) { let lastPass = -1; for (const b of BARS) { if (!b.first) continue; const X = Math.round(b.a / S.dur * W), np = b.pass !== undefined && b.pass !== lastPass; lastPass = b.pass; g.fillRect(X, 0, np ? 3 : 2, H); g.fillText((np ? (b.pass + 1) + '·' : '') + b.label, X + 3, 12 * (window.devicePixelRatio || 1)); } }
       else for (let i = 0; i < BARS.length; i += S.cols) { const X = Math.round(BARS[i].a / S.dur * W); g.fillRect(X, 0, 2, H); g.fillText(lineLabel(i / S.cols), X + 3, 12 * (window.devicePixelRatio || 1)); }
     }
@@ -414,7 +414,7 @@
     lo += S.semis; hi += S.semis; lo -= 2; hi += 2; if (hi - lo < 12) { const c = (hi + lo) / 2; lo = Math.floor(c - 6); hi = lo + 12; }
     const X = s => (s - a) / (b - a) * W, Y = m => H - (m - lo) / (hi - lo) * H;
     const flats = r.key[0] && r.key[0].flats;
-    g.font = (10 * dpr) + 'px Georgia'; g.textBaseline = 'middle';
+    g.font = (10 * dpr) + 'px -apple-system, system-ui, sans-serif'; g.textBaseline = 'middle';
     for (let m = Math.ceil(lo); m <= hi; m++) {
       const pc = ((m % 12) + 12) % 12, nat = [0, 2, 4, 5, 7, 9, 11].includes(pc);
       g.fillStyle = css('--line'); g.globalAlpha = nat ? 0.9 : 0.35; g.fillRect(0, Math.round(Y(m)), W, 1); g.globalAlpha = 1;
@@ -1143,7 +1143,7 @@
     $('#mineOut').querySelectorAll('[data-mfind]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mfind), q = t.name + (t.type && t.type !== 'other' ? ' ' + t.type : '') + ' fiddle';
       if (macConf().addr) { $('#macIn').value = q; $('#macGo').click(); $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); }
-      else { $('#findIn').value = t.name; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
+      else { $('#findIn').value = t.name; $('#findCard').open = true; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
     });
     $('#mineOut').querySelectorAll('[data-mform]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mform), l = t.links.find(x => x.abc), key = t.key === null ? 'D' : KEYN[t.key] + ' ' + (t.mode || 'major');

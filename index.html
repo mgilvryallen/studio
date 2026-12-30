@@ -3,7 +3,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tune Studio">
-<meta name="theme-color" content="#f7f3e9">
+<meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f3f0" media="(prefers-color-scheme: light)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="A practice studio for fiddle tunes. Open a recording and it finds each time through, the parts, phrases and beats, crooked tunes and sets included. Slow it down, loop any phrase, keep albums, and it syncs with Tunes.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,112 +14,142 @@
 <title>Tune Studio</title>
 <meta name="claude:search" content="A practice studio for learning fiddle tunes by ear. Maps a whole recording: each time through (octave drops and tempo changes included), the parts, phrases and beats, crooked tunes too. Open a recording, slow it down without changing pitch, loop bars and phrases, and see rough notes with first-position fiddle fingerings. Like a slow-downer or Transcribe-style looper with a bar grid, echo mode and a speed trainer.">
 <style>
-/* The look of Gordon's apps (Tunes, Drone…): parchment, Rug Pull headings, typewriter text, cards with a coloured top edge. Studio's colour is plum. */
-@font-face{font-family:'Rug Pull';src:url('fonts/TAYRugPull.otf') format('opentype');font-display:swap}
-@font-face{font-family:'Lumios Typewriter';src:url('fonts/LumiosTypewriter-Old.ttf') format('truetype');font-display:swap}
-:root{--parchment:#f7f3e9;--paper:#fffdf7;--heading:#4a3f2f;--tan:#8b7759;--green:#3d5a42;--rust:#a0522d;--gold:#c4952e;--leaf:#4f8a4f;--woad:#3e5f8a;--plum:#7b4b6a;
-  --bg:var(--parchment);--card:var(--paper);--ink:#2c2416;--mute:#6b5d4f;--line:#c9bda5;--acc:var(--plum);--acc2:#b07d2a;--loop:rgba(123,75,106,.16)}
+/* Studio's own look: a quiet dark studio by default (light when the device is in light mode), system type,
+   soft rounded panels, one warm accent. Everything colour-related is a variable; the canvases read them too. */
+:root{color-scheme:dark;
+  --bg:#0d0e12;--bg2:#121419;--card:#171a20;--card2:#1f232b;--ink:#eceef3;--mute:#8a90a0;--faint:#5d6372;--line:#2a2f39;
+  --acc:#f0a35e;--accInk:#1b1208;--acc2:#9d8cff;--good:#6fcf97;--loop:rgba(240,163,94,.18);
+  --radius:16px;--r2:10px;--shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px rgba(0,0,0,.25)}
+@media (prefers-color-scheme:light){:root{color-scheme:light;
+  --bg:#f4f3f0;--bg2:#ecebe7;--card:#ffffff;--card2:#f1f0ec;--ink:#17181c;--mute:#6c7080;--faint:#a3a7b3;--line:#e2e0da;
+  --acc:#d9782c;--accInk:#ffffff;--acc2:#6b5bd6;--loop:rgba(217,120,44,.14);--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05)}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background-color:var(--bg);color:var(--ink);font:17px/1.5 'Lumios Typewriter',Georgia,serif}
-body{background-image:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(139,119,89,.02) 2px,rgba(139,119,89,.02) 4px)}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1200px 500px at 50% -200px,color-mix(in srgb,var(--acc) 9%,transparent),transparent 70%),var(--bg);min-height:100vh}
 p,label,li{text-wrap:pretty}
-main{max-width:640px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom))}
-header.app{text-align:center;margin:10px 0 14px}
-header.app img{width:56px;height:56px}
-h1{font-family:'Rug Pull',Georgia,serif;font-weight:normal;font-size:40px;letter-spacing:1px;color:var(--heading);line-height:1.1;margin:4px 0}
-.card>b:first-child,.card summary,#mapCard b,.title b{font-family:'Rug Pull',Georgia,serif;font-weight:normal;font-size:21px;color:var(--acc)}
+main{max-width:720px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
+header.app{display:flex;align-items:center;gap:10px;margin:8px 2px 18px}
+header.app img{width:34px;height:34px;border-radius:9px}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1}
+header.app .sub{margin-left:auto;font-size:12px;color:var(--faint)}
+.card>b:first-child,.card>summary,#mapCard b,.title b{font-size:17px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
 .sub,small,.hint{color:var(--mute)}
-.hint{font-size:13px}
+.hint{font-size:13px;line-height:1.4}
 button,select,input{font:inherit;color:var(--ink)}
-button{padding:7px 12px;border:1px solid var(--line);background:var(--card);border-radius:0;cursor:pointer;touch-action:manipulation;min-height:40px;font-family:inherit}
-button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-button.big{padding:10px 18px;font-size:18px}
-button.go{background:var(--acc);border-color:var(--acc);color:#fff}
-button:disabled{opacity:.4}
-select,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:0;padding:8px 10px;min-height:40px;font-size:16px;font-family:inherit}
+button{padding:8px 14px;border:1px solid transparent;background:var(--card2);border-radius:var(--r2);cursor:pointer;touch-action:manipulation;min-height:38px;font-size:15px;font-weight:500;transition:background .15s,transform .08s,color .15s}
+button:hover{background:color-mix(in srgb,var(--card2) 80%,var(--ink) 8%)}
+button:active{transform:scale(.97)}
+button.on,button.go{background:var(--acc);color:var(--accInk);font-weight:600}
+button.big{padding:13px 26px;font-size:17px;border-radius:999px}
+button:disabled{opacity:.35;pointer-events:none}
+select,input[type=number],input[type=text],input[type=password]{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r2);padding:8px 12px;min-height:38px;font-size:16px;outline:none;transition:border-color .15s}
+select:focus,input:focus{border-color:var(--acc)}
 input[type=range]{accent-color:var(--acc);width:100%}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-.row.tight{gap:5px}
+input[type=checkbox]{accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.row.tight{gap:6px}
 .grow{flex:1}
-.card{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--accent,var(--acc));padding:14px 16px;margin:0 0 18px}
-details.card>summary{cursor:pointer;font-weight:bold;list-style:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin:0 0 14px;box-shadow:var(--shadow)}
+.card>.hint:first-of-type{margin-top:6px}
+details.card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
 details.card>summary::-webkit-details-marker{display:none}
-details.card>summary::before{content:'▸ ';color:var(--mute)}
-details.card[open]>summary::before{content:'▾ '}
-#drop{border:2px dashed var(--line);border-radius:0;padding:28px 16px;text-align:center;margin:14px 0}
+details.card>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--faint);border-bottom:2px solid var(--faint);transform:rotate(45deg);transition:transform .2s;flex:none}
+details.card[open]>summary::after{transform:rotate(-135deg)}
+details.card[open]>summary{margin-bottom:6px}
+details:not(.card)>summary{cursor:pointer;color:var(--mute);font-size:13px;margin:8px 0}
+.section{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:22px 4px 8px}
+#drop{border:1px dashed var(--line);border-radius:22px;padding:30px 16px 22px;text-align:center;margin:4px 0 18px;background:linear-gradient(180deg,var(--card),var(--bg2));box-shadow:var(--shadow);transition:border-color .2s}
 #drop.over{border-color:var(--acc)}
-#lib li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
-#lib ul{list-style:none;padding:0;margin:0}
+#drop p{margin:6px 0}
+#lib li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+#lib li:last-child{border-bottom:0}
+#lib ul{list-style:none;padding:0;margin:4px 0 0}
 #lib li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 canvas{display:block;width:100%;touch-action:none}
-#overview{height:84px;border-radius:0;background:var(--card);border:1px solid var(--line)}
-#roll{height:170px;border-radius:0;background:var(--card);border:1px solid var(--line)}
-.title{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.title b{font-size:18px;overflow-wrap:anywhere}
+#overview{height:96px;border-radius:14px;background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line)}
+#roll{height:170px;border-radius:12px;background:var(--bg2);border:1px solid var(--line)}
+.title{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 2px 12px}
+.title b{font-size:22px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere;width:100%}
 .time{font-variant-numeric:tabular-nums}
-#tuneChips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;margin-bottom:6px}
-#tuneChips .pass{white-space:nowrap;padding:5px 10px;font-size:14px}
-#tuneChips .pass span{color:var(--mute);font-size:13px}
-#tuneChips .pass.on span{color:#fff}
-.albumv{border-left:2px solid var(--line);padding-left:10px;margin:4px 0 10px}
-.settrack{border-bottom:1px solid var(--line);padding:4px 0}
-.tunelist{margin:6px 0;padding-left:28px}
-.tunelist li{margin:2px 0}
-button.link{border:0;background:transparent;padding:2px 0;min-height:0;text-decoration:underline;text-align:left}
-#passChips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-#passChips .pass{white-space:nowrap;padding:5px 10px;font-size:14px}
-#passChips .pass span{color:var(--mute);font-size:13px}
-#passChips .pass.on span{color:#fff}
+#tuneChips,#passChips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px;scrollbar-width:none}
+#tuneChips::-webkit-scrollbar,#passChips::-webkit-scrollbar{display:none}
+.pass{white-space:nowrap;padding:6px 12px;font-size:14px;border-radius:999px}
+.pass span{color:var(--mute);font-size:12px;margin-left:2px}
+.pass.on span{color:var(--accInk);opacity:.75}
+.albumv{border-left:2px solid var(--line);padding-left:12px;margin:6px 0 12px}
+.settrack{border-bottom:1px solid var(--line);padding:6px 0}
+.tunelist{margin:6px 0;padding-left:26px}
+.tunelist li{margin:3px 0}
+button.link{border:0;background:transparent;padding:2px 0;min-height:0;color:var(--ink);text-decoration:none;text-align:left;font-weight:500}
+button.link:hover{color:var(--acc);background:transparent}
+a{color:var(--acc);text-decoration:none}
 .mapinfo{margin:6px 0 4px}
-.mrow{display:flex;gap:6px;align-items:stretch;margin:4px 0}
-.mlab{min-width:40px;padding:0 6px;font-weight:bold;border-radius:0}
-.mlab sub{font-weight:normal;color:var(--mute);font-size:11px}
+.mrow{display:flex;gap:8px;align-items:stretch;margin:6px 0}
+.mlab{min-width:42px;padding:0 6px;font-weight:700;border-radius:12px}
+.mlab sub{font-weight:500;color:var(--mute);font-size:11px}
 .mphs{display:flex;flex-wrap:wrap;gap:6px;flex:1}
-.mph{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:0;padding:3px}
-.mph.odd{border:2px solid var(--acc)}
-.mhd{min-height:20px;padding:0 4px;font-size:12px;border:0;background:transparent;color:var(--mute);text-align:left}
-.mph.odd .mhd{color:var(--acc);font-weight:bold}
-.mcells{display:flex;gap:2px;align-items:center}
-.mb{width:22px;min-height:22px;height:22px;padding:0;border-radius:0;background:var(--bg);border:1px solid var(--line)}
-.mb.one{background:var(--line)}
-.mb.sel{background:var(--loop);border-color:var(--acc)}
-.mb.one.sel{background:var(--acc2)}
-.mb.now{outline:2px solid var(--acc);outline-offset:0}
-.mb.pick{border-style:dashed;border-color:var(--acc)}
-.mbar{display:block;width:4px}
-@media (max-width:520px){.mb{width:18px;height:20px;min-height:20px}}
-#grid{display:grid;grid-template-columns:44px repeat(var(--cols,8),1fr);gap:3px;margin-top:6px}
-#grid .lab{display:flex;align-items:center;justify-content:center;border-radius:0;font-weight:bold;cursor:pointer;background:transparent;border:1px solid var(--line);min-height:36px;padding:0}
-#grid .bar{min-height:36px;padding:0;border-radius:0;font-size:13px;color:var(--mute);background:var(--bg);border:1px solid var(--line)}
-#grid .bar.sel{background:var(--loop);border-color:var(--acc);color:var(--ink)}
-#grid .bar.now{outline:2px solid var(--acc);outline-offset:-2px;color:var(--ink);font-weight:bold}
-#grid .bar.pick{border-style:dashed}
+.mph{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:12px;padding:4px 5px 5px;background:var(--bg2)}
+.mph.odd{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2) inset}
+.mhd{min-height:18px;padding:0 3px;font-size:11px;border:0;background:transparent;color:var(--mute);text-align:left;border-radius:6px}
+.mph.odd .mhd{color:var(--acc2);font-weight:700}
+.mcells{display:flex;gap:3px;align-items:center}
+.mb{width:20px;min-height:20px;height:20px;padding:0;border-radius:6px;background:var(--card2);border:0}
+.mb.one{background:color-mix(in srgb,var(--ink) 28%,var(--card2))}
+.mb.sel{background:var(--loop);box-shadow:0 0 0 1px var(--acc) inset}
+.mb.one.sel{background:var(--acc)}
+.mb.now{outline:2px solid var(--acc);outline-offset:1px}
+.mb.pick{box-shadow:0 0 0 1px var(--acc) inset;background:transparent}
+.mbar{display:block;width:3px}
+@media (max-width:520px){.mb{width:16px;height:18px;min-height:18px;border-radius:5px}.mcells{gap:2px}}
+#grid{display:grid;grid-template-columns:44px repeat(var(--cols,8),1fr);gap:4px;margin-top:8px}
+#grid .lab{display:flex;align-items:center;justify-content:center;border-radius:10px;font-weight:700;cursor:pointer;background:transparent;border:1px solid var(--line);min-height:38px;padding:0}
+#grid .bar{min-height:38px;padding:0;border-radius:10px;font-size:12px;color:var(--mute);background:var(--bg2);border:0}
+#grid .bar.sel{background:var(--loop);color:var(--ink);box-shadow:0 0 0 1px var(--acc) inset}
+#grid .bar.now{outline:2px solid var(--acc);outline-offset:-2px;color:var(--ink);font-weight:700}
+#grid .bar.pick{box-shadow:0 0 0 1px dashed var(--acc) inset}
 .notes{display:flex;flex-wrap:wrap;gap:4px 2px;align-items:flex-end;margin-top:8px;font-size:18px}
-.notes .bl{color:var(--line);font-size:22px;padding:0 4px}
-.notes .n{display:inline-flex;flex-direction:column;align-items:center;padding:2px 4px;border-radius:0;min-width:26px}
+.notes .bl{color:var(--faint);font-size:22px;padding:0 4px}
+.notes .n{display:inline-flex;flex-direction:column;align-items:center;padding:2px 5px;border-radius:8px;min-width:26px}
 .notes .n small{font-size:10px;line-height:1.1}
 .notes .n.cur{background:var(--loop)}
-.notes .n.off small.c{color:#b04a2a}
-textarea{width:100%;min-height:90px;font:13px/1.35 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:0;padding:6px}
-#bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
-#bar .row{margin:0;max-width:900px;margin:auto;flex-wrap:nowrap}
-#play{min-width:84px}
-#tapbtn{width:100%;min-height:90px;font-size:22px}
-.drill{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:8px;margin:0 -16px 10px;padding:calc(6px + env(safe-area-inset-top)) 16px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
-.drill button{border:0;background:transparent;color:var(--acc);font-size:17px;padding:6px 0}
-.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:13px;color:var(--mute)}
-#progress{height:4px;background:var(--line);border-radius:0;overflow:hidden;margin-top:6px}
-#progress i{display:block;height:100%;width:0;background:var(--acc)}
+.notes .n.off small.c{color:#e0735a}
+textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(18px);backdrop-filter:saturate(1.4) blur(18px);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:5}
+#bar .row{margin:0 auto;max-width:720px;flex-wrap:nowrap;justify-content:center;gap:10px}
+#bar button{background:transparent;font-size:15px}
+#bar button:hover{background:var(--card2)}
+#play{min-width:120px;background:var(--acc)!important;color:var(--accInk);font-weight:700;box-shadow:0 6px 20px color-mix(in srgb,var(--acc) 35%,transparent)}
+#speedMini{min-width:44px;text-align:right}
+#tapbtn{width:100%;min-height:96px;font-size:22px;border-radius:18px}
+.drill{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:8px;margin:0 -16px 8px;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.drill button{border:0;background:transparent;color:var(--acc);font-size:16px;font-weight:600;padding:6px 4px}
+.pill{display:inline-flex;align-items:center;background:var(--card2);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500;color:var(--mute)}
+.pill:empty{display:none}
+#progress{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+#progress i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
 .hide{display:none!important}
-kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:0;padding:0 3px}
-.levels button{padding:5px 10px}
-.card.sub{box-shadow:none;border-top-width:2px;margin:10px 0}
-.page-title{font-family:'Rug Pull',Georgia,serif;font-weight:normal;color:var(--heading);margin:4px 0 6px}
-.page-meta{color:var(--mute);margin:2px 0 8px}
-.hist p{margin:4px 0}
-.label{color:var(--mute);font-size:13px}
-.drone-pill{display:inline-block;border:1px solid var(--line);padding:6px 12px;text-decoration:none;color:var(--ink,inherit)}
-#tpMusic svg,[id^=tpSetMusic] svg{max-width:100%}
+kbd{font:12px ui-monospace,Menlo,monospace;background:var(--card2);border-radius:5px;padding:1px 5px}
+.levels button{padding:6px 12px;border-radius:999px}
+.card.sub{box-shadow:none;background:var(--bg2);margin:10px 0}
+.page-title{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:6px 0 6px}
+.page-meta{color:var(--mute);margin:2px 0 10px}
+.hist p{margin:5px 0}
+.label{color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.02em}
+.drone-pill{display:inline-flex;gap:6px;align-items:center;background:var(--card2);border-radius:999px;padding:8px 14px;color:var(--ink)}
+#tpMusic svg,[id^=tpSetMusic] svg{max-width:100%;background:#fff;border-radius:10px}
+.ctl{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
+.ctl>span:first-child{color:var(--mute);font-size:13px}
+#speedChips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#speedChips::-webkit-scrollbar{display:none}
+#speedChips button,.ctl button,.ctl select{min-height:32px;padding:4px 11px;font-size:14px}
+#speedChips button{border-radius:999px;flex:none}
+.ctl>div{min-width:0}
+.ctl{grid-template-columns:72px 1fr}
+@media (max-width:520px){#ctlCard>.row:first-child{gap:5px}#ctlCard>.row:first-child button{padding:5px 10px;font-size:14px;min-height:34px}.ctl{grid-template-columns:48px 1fr;gap:10px}#centsVal{display:none}}
+#rhythm{max-width:100%}
+#mapCard .hint button,#mapCard .row.hint button{font-size:14px}
+@media (max-width:420px){#speedMini{display:none}#bar .row{gap:4px}#play{min-width:104px}}
+@media (min-width:900px){main{max-width:860px}#player .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}#player .two>.card{margin:0}}
 </style>
 <script id="src-fft">// Radix-2 complex FFT, in place. re/im are Float64Array or Float32Array of length n (power of 2).
 // Shared by the player (AudioWorklet) and the analysis worker.
@@ -1475,75 +1506,78 @@ self.onmessage = e => {
 };
 </script>
 </head><body><main>
-<header class="app"><img src="icons/icon.svg" alt=""><h1>Studio</h1><span class="sub hint" id="ver">v2026.12.29</span></header>
+<header class="app"><img src="icons/icon.svg" alt=""><h1>Studio</h1><span class="sub" id="ver">v2026.12.30</span></header>
 
 <section id="start">
   <div id="drop">
     <p><button class="go big" id="openBtn">Open a recording</button></p>
-    <p class="hint">mp3, m4a, wav or a video file. It stays on this device: nothing is uploaded.</p>
+    <p class="hint">Or drop a file here. mp3, m4a, wav or video; it stays on this device.</p>
     <p class="hint" id="openMsg" role="status"></p>
     <input type="file" id="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide">
   </div>
+  <div id="lib" class="card hide"><b>Recent</b><ul></ul></div>
+
+  <div class="section">Library</div>
   <div class="card" id="albumCard">
-    <b>Albums</b> <span class="pill" id="syncPill"></span> <button id="syncBtn" title="Sync tunes, albums and loops with your other devices">Sync now</button>
-    <p class="hint" id="syncHint">On your own copy at mgilvryallen.github.io, your albums, tunes, forms, parts and loops sync to your other devices through the private gist the Tunes app already uses. The audio doesn't: open the same file on each device (iCloud Drive works) and it picks up where you left off.</p>
-    <p class="hint">Choose all of an album's tracks at once. Tracks are put in order by file name (so 01, 02… works), and you can move them. Each track's set is split into its tunes, in set order.</p>
-    <div class="row tight"><input type="text" id="albumName" class="grow" placeholder="Album name, like Brightly or Darkly"><button id="albumBtn">Choose its tracks</button>
+    <div class="row tight" style="margin-top:0"><b class="grow">Albums</b><span class="pill" id="syncPill"></span><button id="syncBtn" title="Sync tunes, albums and loops with your other devices">Sync</button></div>
+    <p class="hint" id="syncHint">Maps, names, loops and albums sync through your Tunes gist. Audio stays put: open the same file on each device (iCloud Drive works).</p>
+    <div id="albumList"></div>
+    <div class="row tight"><input type="text" id="albumName" class="grow" placeholder="New album, like Brightly or Darkly"><button id="albumBtn">Choose tracks</button>
       <input type="file" id="albumFiles" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide"></div>
-    <details id="syncSet"><summary class="hint">Sync setup</summary>
-      <p class="hint">A home-screen copy of Studio keeps its own storage, so it doesn't see the sync you set up in Tunes. Paste the same GitHub token here (one with the gist permission) and Studio finds your Tunes sync gist.</p>
+    <div class="row tight"><button id="importBtn">Import from the mini</button><span class="hint grow" id="importMsg">A tune's .json and its audio, together. They open already mapped.</span>
+      <input type="file" id="importFiles" multiple accept=".json,application/json,audio/*,.m4a,.mp3,.wav" class="hide"></div>
+    <details id="syncSet"><summary>Sync setup</summary>
+      <p class="hint">A home-screen copy keeps its own storage. Paste the same GitHub token Tunes uses (gist permission) and Studio finds your sync gist.</p>
       <div class="row tight"><input type="password" id="syncTok" class="grow" placeholder="GitHub token" autocapitalize="off" autocorrect="off"><button id="syncConnect">Connect</button></div>
       <p class="hint" id="syncSetMsg"></p>
     </details>
-    <div class="row tight"><button id="importBtn">Import from the mini's Tune Studio folder</button><span class="hint" id="importMsg"></span>
-      <input type="file" id="importFiles" multiple accept=".json,application/json,audio/*,.m4a,.mp3,.wav" class="hide"></div>
-    <p class="hint">Choose a tune's .json and its audio together (from iCloud Drive). The mini has already mapped them, so they open ready.</p>
-    <div id="albumList"></div>
-  </div>
-  <div class="card" id="ntt">
-    <b>Name that tune</b>
-    <p class="hint">Hum, whistle, sing or play a few bars, or open a voice memo. It compares the melody's ups and downs with the tune data you've loaded, so key and speed don't matter.</p>
-    <div class="row tight"><button id="recBtn" class="go">Record</button><button id="memoBtn">Open a voice memo</button><span class="hint" id="recInfo"></span>
-      <input type="file" id="memoFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf" class="hide"></div>
-    <div id="nttOut"></div>
-  </div>
-  <div class="card" id="dataCard">
-    <b>Tune data</b> <span class="pill" id="dataPill">none loaded</span>
-    <p class="hint">Name that tune and tune-name search need a collection of tunes in ABC. Load any .abc file (your own tunebook works), or The Session's tunes.csv. It stays in this browser.</p>
-    <div class="row tight"><button id="dataBtn">Load ABC or CSV file</button><button id="fetchSession">Fetch The Session's tunes</button>
-      <input type="file" id="dataFile" accept=".abc,.csv,.txt,text/plain,text/csv" class="hide"></div>
-    <p class="hint" id="dataInfo">The Session's collection (about 50,000 settings) is at github.com/adactio/TheSession-data, in the csv folder as tunes.csv. Its license allows sharing with attribution but forbids using it with AI tools, so it only goes into this page, never into Claude.</p>
-    <div id="dataProg" class="hide"><div id="progress2" style="height:4px;background:var(--line);border-radius:0;overflow:hidden"><i style="display:block;height:100%;width:0;background:var(--acc)"></i></div></div>
   </div>
   <div class="card" id="mineCard">
-    <b>My tunes</b> <span class="pill" id="minePill"></span>
-    <p class="hint" id="mineHint">Your Tunes app's list, with what you've marked to learn. Change a tune's status here and it syncs back.</p>
+    <div class="row tight" style="margin-top:0"><b class="grow">My tunes</b><span class="pill" id="minePill"></span><button id="mineRefresh">Refresh</button></div>
+    <p class="hint" id="mineHint">From your Tunes list. Change a level here and it syncs back.</p>
     <div class="row tight" id="mineFilter"></div>
     <div id="mineOut"></div>
     <div id="mineWaiting"></div>
-    <label class="hint"><input type="checkbox" id="autoAdd"> When I name a tune here, add it to Tunes as 🌿 Sprout</label>
-    <div class="row tight"><button id="mineIndex">Use my tunebook for Name that tune</button><button id="mineRefresh">Refresh</button></div>
+    <details><summary>Options</summary>
+      <label class="hint"><input type="checkbox" id="autoAdd"> When I name a tune here, add it to Tunes as 🌿 Sprout</label>
+      <div class="row tight"><button id="mineIndex">Use my tunebook for Name that tune</button></div>
+    </details>
   </div>
+
+  <div class="section">Find music</div>
   <div class="card" id="macCard">
-    <b>Fetch from my Mac</b> <span class="pill" id="macPill">not set up</span>
-    <p class="hint">Paste a link, or type a tune, player, album or something vaguer. Your Mac mini looks for it (its local model turns vague requests into searches), you pick one, and the audio loads here.</p>
-    <div class="row tight"><input type="text" id="macIn" class="grow" placeholder="Like: Bruce Molsky Lost Indian, or a YouTube link"><button id="macGo" class="go">Look</button><button id="macAsk" title="The mini fetches it, maps it and sends it back ready">Ask the mini</button></div>
+    <div class="row tight" style="margin-top:0"><b class="grow">Ask the mini</b><span class="pill" id="macPill">not set up</span></div>
+    <div class="row tight"><input type="text" id="macIn" class="grow" placeholder="A tune, a player, or a link"><button id="macAsk" class="go" title="The mini fetches it, maps it and sends it back ready">Ask</button><button id="macGo" title="Search and pick a recording yourself">Look</button></div>
     <div class="row tight"><button id="macAll">Get everything the mini has made</button><span class="hint" id="macAllMsg"></span></div>
     <div id="macOut"></div>
     <div id="macJobs"></div>
-    <details id="macSet"><summary class="hint">Settings</summary>
+    <details id="macSet"><summary>Settings</summary>
       <div class="row tight"><input type="text" id="macAddr" class="grow" placeholder="Address, like https://your-mac.tail1234.ts.net:8443" autocapitalize="off" autocorrect="off"></div>
       <div class="row tight"><input type="text" id="macKey" class="grow" placeholder="Key from the install script" autocapitalize="off" autocorrect="off"><button id="macSave">Save and check</button></div>
-      <p class="hint">Needs Tune Fetch running on the Mac (see the README) and Tailscale on this phone. Works from your own copy of this page (GitHub Pages or your site), not from inside Claude.</p>
+      <p class="hint">Needs Tune Fetch on the Mac and Tailscale on this device. Works from your own copy of Studio, not from inside Claude.</p>
     </details>
   </div>
-  <div class="card" id="findCard">
-    <b>Find recordings</b>
+  <details class="card" id="ntt">
+    <summary>Name that tune</summary>
+    <p class="hint">Hum, whistle or play a few bars, or open a voice memo. Key and speed don't matter.</p>
+    <div class="row tight"><button id="recBtn" class="go">Record</button><button id="memoBtn">Open a voice memo</button><span class="hint" id="recInfo"></span>
+      <input type="file" id="memoFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf" class="hide"></div>
+    <div id="nttOut"></div>
+  </details>
+  <details class="card" id="findCard">
+    <summary>Find recordings online</summary>
     <div class="row tight"><input type="text" id="findIn" placeholder="Tune name, like Old Joe Clark" class="grow"><button id="findBtn">Search</button></div>
     <div id="findOut"></div>
-    <p class="hint">A web page can't download audio from YouTube or most sites. Open a result, save the audio on your device (or with the Mac helper in the README), then open it here.</p>
-  </div>
-  <div id="lib" class="card hide"><b>Recent recordings</b><ul></ul><p class="hint">Kept in this browser for quick reopening. On iPhone, add this page to the Home Screen so Safari keeps them.</p></div>
+    <p class="hint">A web page can't download from YouTube and most sites: save the audio yourself, or ask the mini.</p>
+  </details>
+  <details class="card" id="dataCard">
+    <summary>Tune data <span class="pill" id="dataPill">none loaded</span></summary>
+    <p class="hint">Name that tune needs tunes in ABC: any .abc file (your tunebook works) or The Session's tunes.csv. It stays in this browser.</p>
+    <div class="row tight"><button id="dataBtn">Load ABC or CSV</button><button id="fetchSession">Fetch The Session's tunes</button>
+      <input type="file" id="dataFile" accept=".abc,.csv,.txt,text/plain,text/csv" class="hide"></div>
+    <p class="hint" id="dataInfo">The Session's collection is at github.com/adactio/TheSession-data (csv/tunes.csv). Its license forbids use with AI tools, so it only goes into this page, never into Claude.</p>
+    <div id="dataProg" class="hide"><div id="progress2" style="height:3px;background:var(--line);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:0;background:var(--acc)"></i></div></div>
+  </details>
 </section>
 
 <section id="tunePage" class="hide">
@@ -1559,30 +1593,28 @@ self.onmessage = e => {
   <canvas id="overview"></canvas>
   <div class="row tight hint"><span class="time" id="clock">0:00</span><span class="grow"></span><span id="loopText"></span></div>
 
-  <div class="card">
-    <div class="row tight">
+  <div class="card" id="ctlCard">
+    <div class="row tight" style="margin-top:0">
+      <button id="loopBtn" class="on" title="Loop on/off (L)">Loop</button>
       <button id="setA" title="Set loop start here ( [ )">Set A</button>
       <button id="setB" title="Set loop end here ( ] )">Set B</button>
-      <button id="loopBtn" class="on" title="Loop on/off (L)">Loop</button>
+      <span class="grow"></span>
       <button id="echoBtn" title="Play the loop, then leave the same length of silence for you to play it back">Echo</button>
       <button id="clickBtn" title="Click on the beats">Click</button>
     </div>
-    <div class="row tight">
-      <span>Start</span><button data-nudge="a,-1">◀</button><button data-nudge="a,1">▶</button>
-      <span>End</span><button data-nudge="b,-1">◀</button><button data-nudge="b,1">▶</button>
-      <select id="nudgeStep"><option value="beat">by a beat</option><option value="sub">by a note</option><option value="ms">by 20 ms</option></select>
-    </div>
-    <div class="row">
-      <span style="min-width:96px">Speed <b id="speedVal" class="time">100%</b></span>
-      <input type="range" id="speed" min="25" max="125" step="1" value="100" class="grow">
-    </div>
-    <div class="row tight" id="speedChips"></div>
-    <div class="row tight">
+    <div class="ctl">
+      <span>Speed</span>
+      <div class="row tight" style="margin:0;flex-wrap:nowrap"><input type="range" id="speed" min="25" max="125" step="1" value="100" class="grow"><b id="speedVal" class="time" style="min-width:48px;text-align:right">100%</b></div>
+      <span></span><div class="row tight" id="speedChips" style="margin:0"></div>
       <span>Pitch</span>
-      <button id="semiDown">−1</button><b id="semiVal" class="time">0</b><button id="semiUp">+1</button>
-      <span>fine</span><input type="range" id="cents" min="-50" max="50" step="1" value="0" style="width:120px"><span id="centsVal" class="time">0¢</span>
-      <button id="fixTune" class="hide"></button>
+      <div class="row tight" style="margin:0"><button id="semiDown">−1</button><b id="semiVal" class="time" style="min-width:22px;text-align:center">0</b><button id="semiUp">+1</button>
+        <input type="range" id="cents" min="-50" max="50" step="1" value="0" class="grow" style="min-width:90px"><span id="centsVal" class="time hint">0¢</span></div>
+      <span>Loop</span>
+      <div class="row tight" style="margin:0"><button data-nudge="a,-1" title="Start earlier">◀</button><span class="hint">start</span><button data-nudge="a,1" title="Start later">▶</button>
+        <span style="width:6px"></span><button data-nudge="b,-1" title="End earlier">◀</button><span class="hint">end</span><button data-nudge="b,1" title="End later">▶</button>
+        <select id="nudgeStep" title="How far each nudge moves"><option value="beat">beat</option><option value="sub">note</option><option value="ms">20 ms</option></select></div>
     </div>
+    <button id="fixTune" class="hide"></button>
   </div>
 
   <div class="card" id="mapCard">
@@ -1597,7 +1629,7 @@ self.onmessage = e => {
         <button id="tuneFind" title="Find the tune changes again">Find again</button>
       </div>
     </div>
-    <div class="row tight"><b>Times through</b><span class="hint grow" id="passSummary"></span></div>
+    <div class="row tight"><b>Times through</b><span class="hint grow" id="passSummary" style="text-align:right"></span></div>
     <div id="passChips"></div>
     <div id="map"></div>
     <div class="row tight">
@@ -1611,8 +1643,8 @@ self.onmessage = e => {
       <button data-form="A16 B16">AB 16+16</button>
       <button id="clearParts">No parts</button>
     </div>
-    <p class="hint">Each square is a beat, darker on beat one of a bar, grouped into phrases. Tap a time through to see and loop it, a part letter to loop the part, a phrase's number to loop the phrase, a beat to loop from there (tap a second beat to stretch). In the form, numbers in brackets are phrase lengths in beats; a bare letter repeats that part. Plain numbers are bars.</p>
-    <details><summary class="hint">Part starts, one by one</summary>
+    <details><summary>How to read the map</summary><p class="hint">Each square is a beat (brighter on beat one), grouped into phrases. Tap a time through to loop it, a part letter for the part, a phrase number for the phrase, a beat to loop from there (a second beat stretches it). In the form, bracketed numbers are phrase lengths in beats; a bare letter repeats its part; plain numbers are bars.</p></details>
+    <details><summary>Part starts, one by one</summary>
       <p class="hint">Move a part's start a beat at a time with its arrows, or drag its line on the waveform.</p>
       <div id="partList"></div>
     </details>
@@ -1621,7 +1653,7 @@ self.onmessage = e => {
   <div class="card">
     <div class="row tight">
       <b class="grow">Bars</b>
-      <label class="hint">Rhythm <select id="rhythm">
+      <label class="hint" style="max-width:100%">Rhythm <select id="rhythm">
         <option value="2,4">reel, hornpipe, breakdown (2 beats, 4 notes each)</option>
         <option value="2,3">jig (2 beats, 3 notes each)</option>
         <option value="3,3">slip jig (3 beats, 3 notes each)</option>
@@ -1650,7 +1682,7 @@ self.onmessage = e => {
       <div class="row tight"><span id="tapInfo" class="hint"></span><span class="grow"></span><button id="tapDone">Done</button></div>
     </div>
     <div class="row tight hint">
-      <span class="grow">Tap a bar to loop it, tap another to stretch the loop. Tap a line's letter to loop the line.</span>
+      <span class="grow">Tap bars to loop them; a letter loops its line.</span>
       <label>Bars a line <select id="cols"><option>4</option><option selected>8</option><option>16</option></select></label>
       <button id="nameLines" title="Name the lines, like AABB">Name lines</button>
     </div>
@@ -1658,7 +1690,7 @@ self.onmessage = e => {
     <div id="grid"></div>
   </div>
 
-  <details class="card" id="notesCard" open>
+  <details class="card" id="notesCard">
     <summary>Notes in this loop</summary>
     <p class="hint" id="notesHint">A rough guess from the loudest melody line. Check it by ear.</p>
     <div class="row tight">
@@ -2173,7 +2205,7 @@ self.onmessage = e => {
     if (BARS.length) {
       g.fillStyle = css('--line');
       for (const b of BARS) g.fillRect(Math.round(b.a / S.dur * W), 0, 1, H);
-      g.fillStyle = css('--acc'); g.font = (11 * (window.devicePixelRatio || 1)) + 'px Georgia';
+      g.fillStyle = css('--acc'); g.font = (11 * (window.devicePixelRatio || 1)) + 'px -apple-system, system-ui, sans-serif';
       if (S.parts.length) { let lastPass = -1; for (const b of BARS) { if (!b.first) continue; const X = Math.round(b.a / S.dur * W), np = b.pass !== undefined && b.pass !== lastPass; lastPass = b.pass; g.fillRect(X, 0, np ? 3 : 2, H); g.fillText((np ? (b.pass + 1) + '·' : '') + b.label, X + 3, 12 * (window.devicePixelRatio || 1)); } }
       else for (let i = 0; i < BARS.length; i += S.cols) { const X = Math.round(BARS[i].a / S.dur * W); g.fillRect(X, 0, 2, H); g.fillText(lineLabel(i / S.cols), X + 3, 12 * (window.devicePixelRatio || 1)); }
     }
@@ -2208,7 +2240,7 @@ self.onmessage = e => {
     lo += S.semis; hi += S.semis; lo -= 2; hi += 2; if (hi - lo < 12) { const c = (hi + lo) / 2; lo = Math.floor(c - 6); hi = lo + 12; }
     const X = s => (s - a) / (b - a) * W, Y = m => H - (m - lo) / (hi - lo) * H;
     const flats = r.key[0] && r.key[0].flats;
-    g.font = (10 * dpr) + 'px Georgia'; g.textBaseline = 'middle';
+    g.font = (10 * dpr) + 'px -apple-system, system-ui, sans-serif'; g.textBaseline = 'middle';
     for (let m = Math.ceil(lo); m <= hi; m++) {
       const pc = ((m % 12) + 12) % 12, nat = [0, 2, 4, 5, 7, 9, 11].includes(pc);
       g.fillStyle = css('--line'); g.globalAlpha = nat ? 0.9 : 0.35; g.fillRect(0, Math.round(Y(m)), W, 1); g.globalAlpha = 1;
@@ -2937,7 +2969,7 @@ self.onmessage = e => {
     $('#mineOut').querySelectorAll('[data-mfind]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mfind), q = t.name + (t.type && t.type !== 'other' ? ' ' + t.type : '') + ' fiddle';
       if (macConf().addr) { $('#macIn').value = q; $('#macGo').click(); $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); }
-      else { $('#findIn').value = t.name; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
+      else { $('#findIn').value = t.name; $('#findCard').open = true; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
     });
     $('#mineOut').querySelectorAll('[data-mform]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mform), l = t.links.find(x => x.abc), key = t.key === null ? 'D' : KEYN[t.key] + ' ' + (t.mode || 'major');
