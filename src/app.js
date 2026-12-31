@@ -153,7 +153,7 @@
       sizeCanvases(); renderAll();
     } catch (e) {
       $('#openMsg').textContent = 'Could not read that file (' + (e && e.message || e) + '). An m4a, mp3 or wav usually works.';
-    } finally { $('#openBtn').textContent = 'Open a recording'; }
+    } finally { $('#openBtn').textContent = 'Open recordings'; }
   }
   function quickMono(L, R) { // ~2000 points a second, enough for drawing
     const d = Math.max(1, Math.floor(S.sr / 2000)), n = Math.floor(L.length / d), x = new Float32Array(n);
@@ -162,7 +162,7 @@
   }
   function applySession(s) {
     S.speed = s.speed || 1; S.semis = s.semis || 0; S.cents = s.cents || 0; S.echo = !!s.echo;
-    if (s.loop) S.loop = { a: s.loop.a, b: s.loop.b, on: !!s.loop.on };
+    if (s.loop) S.loop = { a: s.loop.a, b: s.loop.b, on: S.loopSwitch };
     S.per = s.per || 2; S.sub = s.sub || 4; S.oneIdx = s.oneIdx || 0; S.oneManual = !!s.oneManual; S.beatNudge = s.beatNudge || 0; showNudge(); S.periodFrames = s.periodFrames || 0;
     S.labels = s.labels || []; S.cols = s.cols || 8; S.loops = s.loops || []; S.parts = s.parts || []; S.partsSaved = !!s.parts && !!s.passInfo;
     S.passInfo = s.passInfo || null; S.passSel = s.passSel || 0; S.formTyped = s.formTyped || null; S.beatOpt = s.beatOpt || { factor: 1, prefer: 0 };
@@ -336,14 +336,19 @@
     $('#loopText').textContent = S.loop.on ? 'Loop ' + txt : 'Loop off';
     renderGridSel(); renderMapSel(); renderNotes(); saveSoon();
   }
+  // The Loop switch (in the bar at the bottom) decides whether a passage repeats; it's kept across recordings.
+  S.loopSwitch = (() => { try { return localStorage.getItem('studioLoop') !== 'off'; } catch (e) { return true; } })();
+  function setLoopSwitch(on) { S.loopSwitch = on; try { localStorage.setItem('studioLoop', on ? 'on' : 'off'); } catch (e) {} }
   function setLoop(a, b, jump) {
     if (b < a) [a, b] = [b, a];
     if (b - a < 0.08) b = a + 0.08;
-    S.loop = { a: clamp(a, 0, S.dur), b: clamp(b, 0, S.dur), on: true };
+    S.loop = { a: clamp(a, 0, S.dur), b: clamp(b, 0, S.dur), on: S.loopSwitch };
     sendLoop();
     const t = curTime();
     if (jump !== false && (!S.playing || t < S.loop.a - 0.05 || t > S.loop.b)) seek(S.loop.a);
   }
+  // Tap a passage (a time through, part, phrase, bar, beat or saved loop): it plays from its start.
+  function tapPlay(a, b) { setLoop(a, b, false); seek(S.loop.a); if (!S.playing) play(); }
   function onWrap() {
     if (!S.trainer.on) return;
     const T = S.trainer; T.count++;
@@ -442,7 +447,7 @@
     let col = 0, li = 0;
     const label = (text, i0, i1) => {
       const lb = document.createElement('button'); lb.className = 'lab'; lb.textContent = text;
-      lb.title = 'Loop this line'; lb.onclick = () => { setLoop(BARS[i0].a, BARS[i1].b); S.pick = null; };
+      lb.title = 'Loop this line'; lb.onclick = () => { tapPlay(BARS[i0].a, BARS[i1].b); S.pick = null; };
       gEl.appendChild(lb);
     };
     for (let i = 0; i < BARS.length; i++) {
@@ -473,7 +478,7 @@
       const mk = (t, f, title) => { const b = document.createElement('button'); b.textContent = t; b.title = title; b.onclick = f; return b; };
       row.append(lab, info,
         mk('◀', () => movePart(k, -1), 'Start one beat earlier'), mk('▶', () => movePart(k, 1), 'Start one beat later'),
-        mk('Loop', () => { const bs = BARS.filter(b => b.part === k); if (bs.length) setLoop(bs[0].a, bs[bs.length - 1].b); }, 'Loop this part'),
+        mk('Loop', () => { const bs = BARS.filter(b => b.part === k); if (bs.length) tapPlay(bs[0].a, bs[bs.length - 1].b); }, 'Play this part'),
         mk('✕', () => { S.parts.splice(k, 1); gridChanged(); sendLoop(); }, 'Remove this part start'));
       box.appendChild(row);
     });
@@ -615,7 +620,7 @@
       const b = document.createElement('button'); b.className = 'pass' + (k === S.passSel ? ' on' : '');
       b.innerHTML = '<b>' + ORD(k + 1) + '</b> <span>' + (p.bpm ? Math.round(p.bpm) + '/min' : '') + (p.octave ? ' · ' + (p.octave < 0 ? 'low' : 'high') : '') + '</span>';
       b.title = 'Show and loop the ' + ORD(k + 1) + ' time through';
-      b.onclick = () => { S.passSel = k; S.mapPick = null; renderMap(); setLoop(bT(p.beat), bT(p.end)); };
+      b.onclick = () => { S.passSel = k; S.mapPick = null; renderMap(); tapPlay(bT(p.beat), bT(p.end)); };
       chips.appendChild(b);
     });
     const parts = passParts(S.passSel), per = S.per;
@@ -628,7 +633,7 @@
       const lab = document.createElement('button'); lab.className = 'mlab';
       const nth = parts.slice(0, ri + 1).filter(q => q.label === p.label).length;
       lab.innerHTML = p.label + '<sub>' + nth + '</sub>'; lab.title = 'Loop this part (' + p.len + ' beats)';
-      lab.onclick = () => { S.mapPick = null; setLoop(bT(p.beat), bT(p.end)); };
+      lab.onclick = () => { S.mapPick = null; tapPlay(bT(p.beat), bT(p.end)); };
       row.appendChild(lab);
       const phs = document.createElement('div'); phs.className = 'mphs';
       let i = p.beat;
@@ -636,7 +641,7 @@
         const g = document.createElement('div'); g.className = 'mph' + (len % (2 * per) ? ' odd' : '');
         const hd = document.createElement('button'); hd.className = 'mhd'; hd.textContent = len; hd.title = 'Loop this phrase (' + len + ' beats)';
         const a = i, e = Math.min(p.end, i + len);
-        hd.onclick = () => { S.mapPick = null; setLoop(bT(a), bT(e)); };
+        hd.onclick = () => { S.mapPick = null; tapPlay(bT(a), bT(e)); };
         const cells = document.createElement('div'); cells.className = 'mcells';
         for (let x = a, c = 0; x < e; x++, c++) {
           if (c && c % per === 0) { const gap = document.createElement('i'); gap.className = 'mbar'; cells.appendChild(gap); }
@@ -653,8 +658,8 @@
   }
   function tapBeat(x) {
     if (S.mapPick !== null && Date.now() - S.mapPickTime < 10000 && S.mapPick !== x) {
-      const a = Math.min(S.mapPick, x), b = Math.max(S.mapPick, x); S.mapPick = null; setLoop(bT(a), bT(b + 1));
-    } else { S.mapPick = x; S.mapPickTime = Date.now(); setLoop(bT(x), bT(x + 1)); }
+      const a = Math.min(S.mapPick, x), b = Math.max(S.mapPick, x); S.mapPick = null; tapPlay(bT(a), bT(b + 1));
+    } else { S.mapPick = x; S.mapPickTime = Date.now(); tapPlay(bT(x), bT(x + 1)); }
     renderMapSel();
   }
   function renderMapSel() {
@@ -673,8 +678,8 @@
   }
   function tapBar(i) {
     if (S.pick !== null && Date.now() - S.pickTime < 10000 && S.pick !== i) {
-      const a = Math.min(S.pick, i), b = Math.max(S.pick, i); S.pick = null; setLoop(BARS[a].a, BARS[b].b);
-    } else { S.pick = i; S.pickTime = Date.now(); setLoop(BARS[i].a, BARS[i].b); }
+      const a = Math.min(S.pick, i), b = Math.max(S.pick, i); S.pick = null; tapPlay(BARS[a].a, BARS[b].b);
+    } else { S.pick = i; S.pickTime = Date.now(); tapPlay(BARS[i].a, BARS[i].b); }
     renderGridSel();
   }
 
@@ -788,11 +793,11 @@
 
   // ---------- events ----------
   $('#openBtn').onclick = () => $('#file').click();
-  $('#file').onchange = e => { const f = e.target.files[0]; if (f) openBlob(f, f.name); e.target.value = ''; };
+  $('#file').onchange = e => { const fl = Array.from(e.target.files || []); e.target.value = ''; if (fl.length) intake(fl); };
   const drop = $('#drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) openBlob(f, f.name); });
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) intake(e.dataTransfer.files); });
   $('#backBtn').onclick = () => $('#closeBtn').onclick();
   $('#closeBtn').onclick = () => { flushSave(); stop(); S.dur = 0; S.id = null; $('#player').classList.add('hide'); $('#bar').classList.add('hide'); $('#start').classList.remove('hide'); $('header.app').classList.remove('hide'); showLibrary(); };
 
@@ -803,7 +808,7 @@
   const markA = () => { const mode = $('#nudgeStep').value, t = curTime(); let a = mode === 'ms' || !S.beats.length ? t : snapTo(t, mode === 'beat' ? S.beats : subGrid()); let b = S.loop.b > a + 0.1 ? S.loop.b : Math.min(S.dur, a + 4); setLoop(a, b, false); };
   const markB = () => { const mode = $('#nudgeStep').value, t = curTime(); let b = mode === 'ms' || !S.beats.length ? t : snapTo(t, mode === 'beat' ? S.beats : subGrid()); let a = S.loop.a < b - 0.1 ? S.loop.a : Math.max(0, b - 4); setLoop(a, b, false); if (S.playing) seek(a); };
   $('#setA').onclick = markA; $('#setB').onclick = markB;
-  $('#loopBtn').onclick = () => { S.loop.on = !S.loop.on; if (S.loop.on && S.loop.b - S.loop.a < 0.1) { const t = curTime(); S.loop = { a: t, b: Math.min(S.dur, t + 4), on: true }; } sendLoop(); };
+  $('#loopBtn').onclick = () => { setLoopSwitch(!S.loop.on); S.loop.on = S.loopSwitch; if (S.loop.on && S.loop.b - S.loop.a < 0.1) { const t = curTime(); S.loop = { a: t, b: Math.min(S.dur, t + 4), on: true }; } sendLoop(); };
   $('#echoBtn').onclick = () => { S.echo = !S.echo; sendLoop(); };
   $('#clickBtn').onclick = () => { S.click = !S.click; $('#clickBtn').classList.toggle('on', S.click); post({ type: 'click', on: S.click }); };
   $$('[data-nudge]').forEach(b => b.onclick = () => {
@@ -900,7 +905,7 @@
       row.append(go, rm); box.appendChild(row);
     });
   }
-  function useLoop(i) { const l = S.loops[i]; if (!l) return; if (l.speed) { S.speed = l.speed; sendRate(); } setLoop(l.a, l.b); }
+  function useLoop(i) { const l = S.loops[i]; if (!l) return; if (l.speed) { S.speed = l.speed; sendRate(); } tapPlay(l.a, l.b); }
   $('#saveLoop').onclick = () => {
     if (!S.loop.on) return;
     let name = $('#loopName').value.trim();
@@ -930,8 +935,8 @@
     if (!drag) return; const d = drag; drag = null;
     if (d.kind === 'a' || d.kind === 'b') { if (d.moved) sendLoop(); else seek(tAt(e)); return; }
     if (d.kind === 'part') { if (d.moved) { gridChanged(); sendLoop(); } else seek(tAt(e)); return; }
-    if (d.moved) { let a = Math.min(d.a, d.b), b = Math.max(d.a, d.b); if (S.beats.length) { a = snapTo(a, S.beats); b = snapTo(b, S.beats); } if (b - a < 0.1) b = a + 0.5; setLoop(a, b); }
-    else { const t = tAt(e); if (S.loop.on && (t < S.loop.a || t > S.loop.b)) { S.loop.on = false; sendLoop(); } seek(t); }
+    if (d.moved) { let a = Math.min(d.a, d.b), b = Math.max(d.a, d.b); if (S.beats.length) { a = snapTo(a, S.beats); b = snapTo(b, S.beats); } if (b - a < 0.1) b = a + 0.5; setLoopSwitch(true); tapPlay(a, b); }
+    else { const t = tAt(e); if (S.loop.on && (t < S.loop.a || t > S.loop.b)) { setLoopSwitch(false); S.loop.on = false; sendLoop(); } seek(t); }
   });
   ov.addEventListener('pointercancel', () => { drag = null; });
   // keys
@@ -1088,7 +1093,7 @@
       });
     } catch (e) { box.innerHTML = '<p class="hint">' + esc(macErr(e)) + '</p>'; }
   };
-  $('#macIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#macGo').click(); });
+  $('#macIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#macAsk').click(); });
   macCheck();
 
   // ---------- My tunes: the Tunes app's list (same site, same browser storage, same private gist) ----------
@@ -1134,7 +1139,7 @@
       const abc = (t.links || []).find(l => l.abc);
       return '<div class="row tight" style="border-bottom:1px solid var(--line);padding:4px 0"><span class="grow"><b>' + esc(t.name) + '</b> <span class="hint">' + esc([key, t.type].filter(Boolean).join(' · ')) + '</span></span>' +
         '<select data-ms="' + esc(t.id) + '">' + sl.map(([k, l]) => '<option value="' + k + '"' + (t.status === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>' +
-        ' <button data-mopen="' + esc(t.name) + '">Open</button> <button data-mfind="' + esc(t.id) + '">Find recordings</button>' + (abc && S.dur ? ' <button data-mform="' + esc(t.id) + '">Use its form</button>' : '') + '</div>';
+        ' <button data-mopen="' + esc(t.name) + '">Open</button>' + (abc && S.dur ? ' <button data-mform="' + esc(t.id) + '">Use its form</button>' : '') + '</div>';
     }).join('') : '<p class="hint">None here.</p>';
     const byId = id => MINE.tunes.find(t => t.id === id);
     $('#mineOut').querySelectorAll('[data-ms]').forEach(sel => sel.onchange = () => setMineStatus(sel.dataset.ms, sel.value));
@@ -1142,8 +1147,7 @@
     showWaiting();
     $('#mineOut').querySelectorAll('[data-mfind]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mfind), q = t.name + (t.type && t.type !== 'other' ? ' ' + t.type : '') + ' fiddle';
-      if (macConf().addr) { $('#macIn').value = q; $('#macGo').click(); $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); }
-      else { $('#findIn').value = t.name; $('#findCard').open = true; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
+      askMini(q, t.name);
     });
     $('#mineOut').querySelectorAll('[data-mform]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mform), l = t.links.find(x => x.abc), key = t.key === null ? 'D' : KEYN[t.key] + ' ' + (t.mode || 'major');

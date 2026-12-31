@@ -1,6 +1,6 @@
 // Offline support: the page from the network when it can, everything else from cache.
 // Bump CACHE when files are added or removed.
-const CACHE = 'studio-v6';
+const CACHE = 'studio-v7';
 // Kept across versions (shared with Tunes; activate here only clears caches named studio-…)
 const SOUNDS = 'soundfont-fiddle';
 const SOUNDS_FROM = 'https://paulrosen.github.io/midi-js-soundfonts/';

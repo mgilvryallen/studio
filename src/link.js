@@ -312,19 +312,34 @@
   async function importFiles(fl) {
     const files = Array.from(fl), jsons = files.filter(f => /\.json$/i.test(f.name)), audio = files.filter(f => !/\.json$/i.test(f.name));
     const base = n => n.replace(/\.tune\.json$/i, '').replace(/\.[a-z0-9]+$/i, '').toLowerCase();
-    const msg = $('#importMsg'); let done = 0; const errs = [];
+    const msg = $('#importMsg'); let done = 0; const errs = []; const used = new Set();
     for (const j of jsons) {
       try {
         const mod = JSON.parse(await j.text());
         const want = base(mod.audio || mod.file || j.name), au = audio.find(a => base(a.name) === want) || audio.find(a => base(a.name) === base(j.name));
         if (!au) { errs.push(j.name + ': choose its audio file too'); continue; }
         msg.textContent = 'Importing ' + (mod.title || au.name) + '…';
-        const ss = await importModule(mod, au, au.name); done++;
+        const ss = await importModule(mod, au, au.name); done++; used.add(au);
         if (ss.module.mismatch) errs.push((mod.title || au.name) + ': the mini wasn\u2019t sure this is ' + (ss.module.askedFor || 'the tune asked for') + ', so its tunes stay unnamed');
       } catch (e) { errs.push(j.name + ': ' + (e && e.message || e)); }
     }
-    msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '') + (!jsons.length ? 'Choose the .json files and their audio together.' : '');
+    importFiles.used = used;
+    msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '');
+    return used;
     showAlbums(); showLibrary(); writeIndex();
+  }
+  // One way in: whatever is opened or dropped. Modules (.json) come in with their audio, already mapped;
+  // one recording opens; several make an album, named from what their file names share (rename it there).
+  async function intake(files) {
+    let fl = Array.from(files);
+    if (fl.some(f => /\.json$/i.test(f.name))) { const used = await importFiles(fl) || new Set(); fl = fl.filter(f => !/\.json$/i.test(f.name) && !used.has(f)); if (!fl.length) return; }
+    if (fl.length === 1) return openBlob(fl[0], fl[0].name);
+    const names = fl.map(f => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/^\s*\d+[\s._-]*/, ''));
+    let pre = names.reduce((a, n) => { let i = 0; while (i < a.length && a[i] === n[i]) i++; return a.slice(0, i); });
+    pre = pre.replace(/[\s._-]+$/, '');
+    $('#albumName').value = pre.length >= 4 ? pre : '';
+    await makeAlbum(fl);
+    $('#openMsg').textContent = fl.length + ' tracks are a new album below. Rename it there; "Find the tunes in every track" maps them all.';
   }
   if ($('#importBtn')) { $('#importBtn').onclick = () => $('#importFiles').click(); $('#importFiles').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; }; }
 
@@ -358,7 +373,10 @@
           await importModule(mod, blob, fname); b.textContent = 'Imported'; showAlbums(); showLibrary();
         } catch (e) { b.textContent = 'Import'; b.disabled = false; box.insertAdjacentHTML('afterbegin', '<p class="hint">' + esc(macErr(e)) + '</p>'); }
       });
-      if (jobs.some(j => j.status !== 'done' && j.status !== 'failed')) jobsTimer = setTimeout(showJobs, 15000);
+      const pending = jobs.some(j => j.status !== 'done' && j.status !== 'failed');
+      if (showJobs.pending && !pending) importAllFromMini();
+      showJobs.pending = pending;
+      if (pending) jobsTimer = setTimeout(showJobs, 15000);
     } catch (e) { box.innerHTML = ''; }
   }
   // everything the mini has made (its index.json), skipping what's already here
@@ -372,7 +390,7 @@
       if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
       const items = (await r.json()).items || [], have = new Set((await DB.all('files')).map(f => f.name));
       const todo = items.filter(it => it.audio && !have.has(it.audio)); let done = 0; const errs = [];
-      if (!todo.length) { msg.textContent = 'Already have all ' + items.length + '.'; return; }
+      if (!todo.length) { msg.textContent = ''; return; }
       for (const it of todo) {
         msg.textContent = 'Getting ' + (done + errs.length + 1) + ' of ' + todo.length + ': ' + (it.title || it.audio) + '…';
         try {
@@ -387,6 +405,7 @@
     } catch (e) { msg.textContent = macErr(e); }
   }
   if ($('#macAll')) $('#macAll').onclick = importAllFromMini;
+  if (macConf().addr) setTimeout(() => { importAllFromMini().catch(() => {}); }, 1500);
   if ($('#macAsk')) $('#macAsk').onclick = () => { const q = $('#macIn').value.trim(); if (q) askMini(q, q); };
 
   // Tunes marked Seed or Sprout that Studio has no recording of yet: waiting here, and asked for on the mini

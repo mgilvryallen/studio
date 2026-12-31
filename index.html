@@ -149,6 +149,15 @@ kbd{font:12px ui-monospace,Menlo,monospace;background:var(--card2);border-radius
 #rhythm{max-width:100%}
 #mapCard .hint button,#mapCard .row.hint button{font-size:14px}
 @media (max-width:420px){#speedMini{display:none}#bar .row{gap:4px}#play{min-width:104px}}
+.intake .ask{max-width:460px;margin:14px auto 0}
+.intake #macJobs,.intake #macOut{text-align:left}
+button.ghost{background:transparent;color:var(--mute)}
+#bar #loopBtn{border-radius:999px;padding:8px 16px}
+#bar #loopBtn.on{background:var(--card2);color:var(--acc);box-shadow:0 0 0 1.5px var(--acc) inset}
+#bar #loopBtn:not(.on){color:var(--faint);box-shadow:0 0 0 1px var(--line) inset}
+#albumCard:has(#albumList:empty){display:none}
+.intake .ask{flex-wrap:nowrap}
+#setCard details{margin:4px 0}
 @media (min-width:900px){main{max-width:860px}#player .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}#player .two>.card{margin:0}}
 </style>
 <script id="src-fft">// Radix-2 complex FFT, in place. re/im are Float64Array or Float32Array of length n (power of 2).
@@ -1506,78 +1515,63 @@ self.onmessage = e => {
 };
 </script>
 </head><body><main>
-<header class="app"><img src="icons/icon.svg" alt=""><h1>Studio</h1><span class="sub" id="ver">v2026.12.30</span></header>
+<header class="app"><img src="icons/icon.svg" alt=""><h1>Studio</h1><span class="grow"></span><span class="pill" id="syncPill"></span><button id="syncBtn" class="ghost" title="Sync maps, loops and albums with your other devices">Sync</button></header>
 
 <section id="start">
-  <div id="drop">
-    <p><button class="go big" id="openBtn">Open a recording</button></p>
-    <p class="hint">Or drop a file here. mp3, m4a, wav or video; it stays on this device.</p>
-    <p class="hint" id="openMsg" role="status"></p>
-    <input type="file" id="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide">
+  <div id="drop" class="intake">
+    <p><button class="go big" id="openBtn">Open recordings</button></p>
+    <p class="hint">Or drop them here. Several at once make an album; a module from the mini comes in with its audio.</p>
+    <div class="row tight ask"><input type="text" id="macIn" class="grow" placeholder="Or ask the mini for a tune or a link…"><button id="macAsk" title="The mini finds it, maps it and sends it here">Ask</button></div>
+    <p class="hint" id="openMsg" role="status"></p><p class="hint" id="importMsg"></p><p class="hint" id="macAllMsg"></p>
+    <div id="macOut"></div>
+    <div id="macJobs"></div>
+    <input type="file" id="file" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov,.json,application/json" class="hide">
+    <div class="hide"><input type="text" id="albumName"><button id="albumBtn"></button><input type="file" id="albumFiles" multiple><button id="importBtn"></button><input type="file" id="importFiles" multiple><button id="macGo"></button><button id="macAll"></button>
+      <input type="text" id="findIn"><button id="findBtn"></button><div id="findOut"></div><div id="findCard"></div></div>
   </div>
-  <div id="lib" class="card hide"><b>Recent</b><ul></ul></div>
 
-  <div class="section">Library</div>
+  <div id="lib" class="card hide"><b>Recent</b><ul></ul></div>
   <div class="card" id="albumCard">
-    <div class="row tight" style="margin-top:0"><b class="grow">Albums</b><span class="pill" id="syncPill"></span><button id="syncBtn" title="Sync tunes, albums and loops with your other devices">Sync</button></div>
-    <p class="hint" id="syncHint">Maps, names, loops and albums sync through your Tunes gist. Audio stays put: open the same file on each device (iCloud Drive works).</p>
+    <b>Albums</b>
     <div id="albumList"></div>
-    <div class="row tight"><input type="text" id="albumName" class="grow" placeholder="New album, like Brightly or Darkly"><button id="albumBtn">Choose tracks</button>
-      <input type="file" id="albumFiles" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus,.webm,.mp4,.mov" class="hide"></div>
-    <div class="row tight"><button id="importBtn">Import from the mini</button><span class="hint grow" id="importMsg">A tune's .json and its audio, together. They open already mapped.</span>
-      <input type="file" id="importFiles" multiple accept=".json,application/json,audio/*,.m4a,.mp3,.wav" class="hide"></div>
-    <details id="syncSet"><summary>Sync setup</summary>
-      <p class="hint">A home-screen copy keeps its own storage. Paste the same GitHub token Tunes uses (gist permission) and Studio finds your sync gist.</p>
-      <div class="row tight"><input type="password" id="syncTok" class="grow" placeholder="GitHub token" autocapitalize="off" autocorrect="off"><button id="syncConnect">Connect</button></div>
-      <p class="hint" id="syncSetMsg"></p>
-    </details>
   </div>
   <div class="card" id="mineCard">
-    <div class="row tight" style="margin-top:0"><b class="grow">My tunes</b><span class="pill" id="minePill"></span><button id="mineRefresh">Refresh</button></div>
-    <p class="hint" id="mineHint">From your Tunes list. Change a level here and it syncs back.</p>
+    <div class="row tight" style="margin-top:0"><b class="grow">My tunes</b><span class="pill" id="minePill"></span><button id="mineRefresh" class="ghost">Refresh</button></div>
+    <p class="hint" id="mineHint"></p>
     <div class="row tight" id="mineFilter"></div>
     <div id="mineOut"></div>
     <div id="mineWaiting"></div>
-    <details><summary>Options</summary>
-      <label class="hint"><input type="checkbox" id="autoAdd"> When I name a tune here, add it to Tunes as 🌿 Sprout</label>
-      <div class="row tight"><button id="mineIndex">Use my tunebook for Name that tune</button></div>
-    </details>
   </div>
 
-  <div class="section">Find music</div>
-  <div class="card" id="macCard">
-    <div class="row tight" style="margin-top:0"><b class="grow">Ask the mini</b><span class="pill" id="macPill">not set up</span></div>
-    <div class="row tight"><input type="text" id="macIn" class="grow" placeholder="A tune, a player, or a link"><button id="macAsk" class="go" title="The mini fetches it, maps it and sends it back ready">Ask</button><button id="macGo" title="Search and pick a recording yourself">Look</button></div>
-    <div class="row tight"><button id="macAll">Get everything the mini has made</button><span class="hint" id="macAllMsg"></span></div>
-    <div id="macOut"></div>
-    <div id="macJobs"></div>
-    <details id="macSet"><summary>Settings</summary>
-      <div class="row tight"><input type="text" id="macAddr" class="grow" placeholder="Address, like https://your-mac.tail1234.ts.net:8443" autocapitalize="off" autocorrect="off"></div>
-      <div class="row tight"><input type="text" id="macKey" class="grow" placeholder="Key from the install script" autocapitalize="off" autocorrect="off"><button id="macSave">Save and check</button></div>
-      <p class="hint">Needs Tune Fetch on the Mac and Tailscale on this device. Works from your own copy of Studio, not from inside Claude.</p>
-    </details>
-  </div>
   <details class="card" id="ntt">
     <summary>Name that tune</summary>
-    <p class="hint">Hum, whistle or play a few bars, or open a voice memo. Key and speed don't matter.</p>
+    <p class="hint">Hum, whistle or play a few bars, or open a voice memo.</p>
     <div class="row tight"><button id="recBtn" class="go">Record</button><button id="memoBtn">Open a voice memo</button><span class="hint" id="recInfo"></span>
       <input type="file" id="memoFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf" class="hide"></div>
     <div id="nttOut"></div>
-  </details>
-  <details class="card" id="findCard">
-    <summary>Find recordings online</summary>
-    <div class="row tight"><input type="text" id="findIn" placeholder="Tune name, like Old Joe Clark" class="grow"><button id="findBtn">Search</button></div>
-    <div id="findOut"></div>
-    <p class="hint">A web page can't download from YouTube and most sites: save the audio yourself, or ask the mini.</p>
-  </details>
-  <details class="card" id="dataCard">
-    <summary>Tune data <span class="pill" id="dataPill">none loaded</span></summary>
-    <p class="hint">Name that tune needs tunes in ABC: any .abc file (your tunebook works) or The Session's tunes.csv. It stays in this browser.</p>
-    <div class="row tight"><button id="dataBtn">Load ABC or CSV</button><button id="fetchSession">Fetch The Session's tunes</button>
+    <div class="row tight"><span class="hint grow">Tunes to match against: <span class="pill" id="dataPill">none loaded</span></span><button id="mineIndex">Use my tunebook</button><button id="dataBtn">Load ABC or CSV</button><button id="fetchSession">The Session's tunes</button>
       <input type="file" id="dataFile" accept=".abc,.csv,.txt,text/plain,text/csv" class="hide"></div>
     <p class="hint" id="dataInfo">The Session's collection is at github.com/adactio/TheSession-data (csv/tunes.csv). Its license forbids use with AI tools, so it only goes into this page, never into Claude.</p>
     <div id="dataProg" class="hide"><div id="progress2" style="height:3px;background:var(--line);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:0;background:var(--acc)"></i></div></div>
   </details>
+
+  <details class="card" id="setCard">
+    <summary>Settings</summary>
+    <p class="hint" id="syncHint">Maps, names, loops and albums sync through your Tunes gist. Audio stays on each device: open the same file there (iCloud Drive works).</p>
+    <details id="syncSet"><summary>Sync on this device</summary>
+      <p class="hint">A home-screen copy keeps its own storage. Paste the GitHub token Tunes uses (gist permission).</p>
+      <div class="row tight"><input type="password" id="syncTok" class="grow" placeholder="GitHub token" autocapitalize="off" autocorrect="off"><button id="syncConnect">Connect</button></div>
+      <p class="hint" id="syncSetMsg"></p>
+    </details>
+    <details id="macSet"><summary>The Mac mini <span class="pill" id="macPill">not set up</span></summary>
+      <div class="row tight"><input type="text" id="macAddr" class="grow" placeholder="Address, like https://your-mac.tail1234.ts.net:8443" autocapitalize="off" autocorrect="off"></div>
+      <div class="row tight"><input type="text" id="macKey" class="grow" placeholder="Key from the install script" autocapitalize="off" autocorrect="off"><button id="macSave">Save and check</button></div>
+      <p class="hint">Needs Tune Fetch on the Mac and Tailscale on this device. Whatever the mini has made comes in by itself.</p>
+    </details>
+    <label class="hint"><input type="checkbox" id="autoAdd"> When I name a tune here, add it to Tunes as 🌿 Sprout</label>
+    <p class="hint" id="ver">v2026.12.31</p>
+  </details>
+  <div id="macCard" class="hide"></div><div id="dataCard" class="hide"></div>
 </section>
 
 <section id="tunePage" class="hide">
@@ -1593,41 +1587,17 @@ self.onmessage = e => {
   <canvas id="overview"></canvas>
   <div class="row tight hint"><span class="time" id="clock">0:00</span><span class="grow"></span><span id="loopText"></span></div>
 
-  <div class="card" id="ctlCard">
-    <div class="row tight" style="margin-top:0">
-      <button id="loopBtn" class="on" title="Loop on/off (L)">Loop</button>
-      <button id="setA" title="Set loop start here ( [ )">Set A</button>
-      <button id="setB" title="Set loop end here ( ] )">Set B</button>
-      <span class="grow"></span>
-      <button id="echoBtn" title="Play the loop, then leave the same length of silence for you to play it back">Echo</button>
-      <button id="clickBtn" title="Click on the beats">Click</button>
-    </div>
-    <div class="ctl">
-      <span>Speed</span>
-      <div class="row tight" style="margin:0;flex-wrap:nowrap"><input type="range" id="speed" min="25" max="125" step="1" value="100" class="grow"><b id="speedVal" class="time" style="min-width:48px;text-align:right">100%</b></div>
-      <span></span><div class="row tight" id="speedChips" style="margin:0"></div>
-      <span>Pitch</span>
-      <div class="row tight" style="margin:0"><button id="semiDown">−1</button><b id="semiVal" class="time" style="min-width:22px;text-align:center">0</b><button id="semiUp">+1</button>
-        <input type="range" id="cents" min="-50" max="50" step="1" value="0" class="grow" style="min-width:90px"><span id="centsVal" class="time hint">0¢</span></div>
-      <span>Loop</span>
-      <div class="row tight" style="margin:0"><button data-nudge="a,-1" title="Start earlier">◀</button><span class="hint">start</span><button data-nudge="a,1" title="Start later">▶</button>
-        <span style="width:6px"></span><button data-nudge="b,-1" title="End earlier">◀</button><span class="hint">end</span><button data-nudge="b,1" title="End later">▶</button>
-        <select id="nudgeStep" title="How far each nudge moves"><option value="beat">beat</option><option value="sub">note</option><option value="ms">20 ms</option></select></div>
-    </div>
-    <button id="fixTune" class="hide"></button>
-  </div>
-
   <div class="card" id="mapCard">
     <div id="tuneRow" class="hide">
-      <div class="row tight"><b id="tuneHead"></b></div>
+      <div class="row tight" style="margin-top:0"><b id="tuneHead" class="grow"></b><button id="tuneAbout" class="ghost" title="This tune's page: level, dots, history, Tunes">Tune page ›</button></div>
       <div id="tuneChips"></div>
+      <details><summary>Name or split tunes</summary>
       <div class="row tight hint">
         <input type="text" id="tuneName" class="grow" placeholder="This tune's name">
         <button id="tuneHere" title="Start a new tune at the playhead">New tune starts here</button>
         <button id="tuneJoin" title="Join this tune with the next one">Join with next</button>
-        <button id="tuneAbout" title="This tune's page: level, dots, history, Tunes">Tune page ›</button>
         <button id="tuneFind" title="Find the tune changes again">Find again</button>
-      </div>
+      </div></details>
     </div>
     <div class="row tight"><b>Times through</b><span class="hint grow" id="passSummary" style="text-align:right"></span></div>
     <div id="passChips"></div>
@@ -1650,9 +1620,32 @@ self.onmessage = e => {
     </details>
   </div>
 
-  <div class="card">
+  <div class="card" id="ctlCard">
+    <div class="row tight" style="margin-top:0">
+      <button id="setA" title="Set loop start here ( [ )">Set A</button>
+      <button id="setB" title="Set loop end here ( ] )">Set B</button>
+      <span class="grow"></span>
+      <button id="echoBtn" title="Play the loop, then leave the same length of silence for you to play it back">Echo</button>
+      <button id="clickBtn" title="Click on the beats">Click</button>
+    </div>
+    <div class="ctl">
+      <span>Speed</span>
+      <div class="row tight" style="margin:0;flex-wrap:nowrap"><input type="range" id="speed" min="25" max="125" step="1" value="100" class="grow"><b id="speedVal" class="time" style="min-width:48px;text-align:right">100%</b></div>
+      <span></span><div class="row tight" id="speedChips" style="margin:0"></div>
+      <span>Pitch</span>
+      <div class="row tight" style="margin:0"><button id="semiDown">−1</button><b id="semiVal" class="time" style="min-width:22px;text-align:center">0</b><button id="semiUp">+1</button>
+        <input type="range" id="cents" min="-50" max="50" step="1" value="0" class="grow" style="min-width:90px"><span id="centsVal" class="time hint">0¢</span></div>
+      <span>Loop</span>
+      <div class="row tight" style="margin:0"><button data-nudge="a,-1" title="Start earlier">◀</button><span class="hint">start</span><button data-nudge="a,1" title="Start later">▶</button>
+        <span style="width:6px"></span><button data-nudge="b,-1" title="End earlier">◀</button><span class="hint">end</span><button data-nudge="b,1" title="End later">▶</button>
+        <select id="nudgeStep" title="How far each nudge moves"><option value="beat">beat</option><option value="sub">note</option><option value="ms">20 ms</option></select></div>
+    </div>
+    <button id="fixTune" class="hide"></button>
+  </div>
+
+  <details class="card" id="barsCard">
+    <summary>Bars and beats</summary>
     <div class="row tight">
-      <b class="grow">Bars</b>
       <label class="hint" style="max-width:100%">Rhythm <select id="rhythm">
         <option value="2,4">reel, hornpipe, breakdown (2 beats, 4 notes each)</option>
         <option value="2,3">jig (2 beats, 3 notes each)</option>
@@ -1688,13 +1681,13 @@ self.onmessage = e => {
     </div>
     <div id="namesBox" class="row tight hide"><input type="text" id="namesIn" placeholder="Letters for the lines in order, like AABB" class="grow" autocapitalize="characters"><button id="namesOk">Set</button></div>
     <div id="grid"></div>
-  </div>
+  </details>
 
   <details class="card" id="notesCard">
     <summary>Notes in this loop</summary>
     <p class="hint" id="notesHint">A rough guess from the loudest melody line. Check it by ear.</p>
     <div class="row tight">
-      <label class="hint"><input type="checkbox" id="showFing" checked> fiddle fingers</label>
+      <input type="checkbox" id="showFing" class="hide">
       <label class="hint"><input type="checkbox" id="showCents"> cents</label>
       <span class="grow"></span>
       <button id="copyNotes">Copy notes</button>
@@ -1737,6 +1730,7 @@ self.onmessage = e => {
 <div id="bar" class="hide"><div class="row">
   <button id="toA" title="Back to loop start (Home)">⏮</button>
   <button id="play" class="go big">Play</button>
+  <button id="loopBtn" class="on" title="Loop on or off (L)">Loop</button>
   <button id="back" title="Back a bar">−bar</button>
   <button id="fwd" title="Forward a bar">+bar</button>
   <span class="grow"></span>
@@ -1979,7 +1973,7 @@ self.onmessage = e => {
       sizeCanvases(); renderAll();
     } catch (e) {
       $('#openMsg').textContent = 'Could not read that file (' + (e && e.message || e) + '). An m4a, mp3 or wav usually works.';
-    } finally { $('#openBtn').textContent = 'Open a recording'; }
+    } finally { $('#openBtn').textContent = 'Open recordings'; }
   }
   function quickMono(L, R) { // ~2000 points a second, enough for drawing
     const d = Math.max(1, Math.floor(S.sr / 2000)), n = Math.floor(L.length / d), x = new Float32Array(n);
@@ -1988,7 +1982,7 @@ self.onmessage = e => {
   }
   function applySession(s) {
     S.speed = s.speed || 1; S.semis = s.semis || 0; S.cents = s.cents || 0; S.echo = !!s.echo;
-    if (s.loop) S.loop = { a: s.loop.a, b: s.loop.b, on: !!s.loop.on };
+    if (s.loop) S.loop = { a: s.loop.a, b: s.loop.b, on: S.loopSwitch };
     S.per = s.per || 2; S.sub = s.sub || 4; S.oneIdx = s.oneIdx || 0; S.oneManual = !!s.oneManual; S.beatNudge = s.beatNudge || 0; showNudge(); S.periodFrames = s.periodFrames || 0;
     S.labels = s.labels || []; S.cols = s.cols || 8; S.loops = s.loops || []; S.parts = s.parts || []; S.partsSaved = !!s.parts && !!s.passInfo;
     S.passInfo = s.passInfo || null; S.passSel = s.passSel || 0; S.formTyped = s.formTyped || null; S.beatOpt = s.beatOpt || { factor: 1, prefer: 0 };
@@ -2162,14 +2156,19 @@ self.onmessage = e => {
     $('#loopText').textContent = S.loop.on ? 'Loop ' + txt : 'Loop off';
     renderGridSel(); renderMapSel(); renderNotes(); saveSoon();
   }
+  // The Loop switch (in the bar at the bottom) decides whether a passage repeats; it's kept across recordings.
+  S.loopSwitch = (() => { try { return localStorage.getItem('studioLoop') !== 'off'; } catch (e) { return true; } })();
+  function setLoopSwitch(on) { S.loopSwitch = on; try { localStorage.setItem('studioLoop', on ? 'on' : 'off'); } catch (e) {} }
   function setLoop(a, b, jump) {
     if (b < a) [a, b] = [b, a];
     if (b - a < 0.08) b = a + 0.08;
-    S.loop = { a: clamp(a, 0, S.dur), b: clamp(b, 0, S.dur), on: true };
+    S.loop = { a: clamp(a, 0, S.dur), b: clamp(b, 0, S.dur), on: S.loopSwitch };
     sendLoop();
     const t = curTime();
     if (jump !== false && (!S.playing || t < S.loop.a - 0.05 || t > S.loop.b)) seek(S.loop.a);
   }
+  // Tap a passage (a time through, part, phrase, bar, beat or saved loop): it plays from its start.
+  function tapPlay(a, b) { setLoop(a, b, false); seek(S.loop.a); if (!S.playing) play(); }
   function onWrap() {
     if (!S.trainer.on) return;
     const T = S.trainer; T.count++;
@@ -2268,7 +2267,7 @@ self.onmessage = e => {
     let col = 0, li = 0;
     const label = (text, i0, i1) => {
       const lb = document.createElement('button'); lb.className = 'lab'; lb.textContent = text;
-      lb.title = 'Loop this line'; lb.onclick = () => { setLoop(BARS[i0].a, BARS[i1].b); S.pick = null; };
+      lb.title = 'Loop this line'; lb.onclick = () => { tapPlay(BARS[i0].a, BARS[i1].b); S.pick = null; };
       gEl.appendChild(lb);
     };
     for (let i = 0; i < BARS.length; i++) {
@@ -2299,7 +2298,7 @@ self.onmessage = e => {
       const mk = (t, f, title) => { const b = document.createElement('button'); b.textContent = t; b.title = title; b.onclick = f; return b; };
       row.append(lab, info,
         mk('◀', () => movePart(k, -1), 'Start one beat earlier'), mk('▶', () => movePart(k, 1), 'Start one beat later'),
-        mk('Loop', () => { const bs = BARS.filter(b => b.part === k); if (bs.length) setLoop(bs[0].a, bs[bs.length - 1].b); }, 'Loop this part'),
+        mk('Loop', () => { const bs = BARS.filter(b => b.part === k); if (bs.length) tapPlay(bs[0].a, bs[bs.length - 1].b); }, 'Play this part'),
         mk('✕', () => { S.parts.splice(k, 1); gridChanged(); sendLoop(); }, 'Remove this part start'));
       box.appendChild(row);
     });
@@ -2441,7 +2440,7 @@ self.onmessage = e => {
       const b = document.createElement('button'); b.className = 'pass' + (k === S.passSel ? ' on' : '');
       b.innerHTML = '<b>' + ORD(k + 1) + '</b> <span>' + (p.bpm ? Math.round(p.bpm) + '/min' : '') + (p.octave ? ' · ' + (p.octave < 0 ? 'low' : 'high') : '') + '</span>';
       b.title = 'Show and loop the ' + ORD(k + 1) + ' time through';
-      b.onclick = () => { S.passSel = k; S.mapPick = null; renderMap(); setLoop(bT(p.beat), bT(p.end)); };
+      b.onclick = () => { S.passSel = k; S.mapPick = null; renderMap(); tapPlay(bT(p.beat), bT(p.end)); };
       chips.appendChild(b);
     });
     const parts = passParts(S.passSel), per = S.per;
@@ -2454,7 +2453,7 @@ self.onmessage = e => {
       const lab = document.createElement('button'); lab.className = 'mlab';
       const nth = parts.slice(0, ri + 1).filter(q => q.label === p.label).length;
       lab.innerHTML = p.label + '<sub>' + nth + '</sub>'; lab.title = 'Loop this part (' + p.len + ' beats)';
-      lab.onclick = () => { S.mapPick = null; setLoop(bT(p.beat), bT(p.end)); };
+      lab.onclick = () => { S.mapPick = null; tapPlay(bT(p.beat), bT(p.end)); };
       row.appendChild(lab);
       const phs = document.createElement('div'); phs.className = 'mphs';
       let i = p.beat;
@@ -2462,7 +2461,7 @@ self.onmessage = e => {
         const g = document.createElement('div'); g.className = 'mph' + (len % (2 * per) ? ' odd' : '');
         const hd = document.createElement('button'); hd.className = 'mhd'; hd.textContent = len; hd.title = 'Loop this phrase (' + len + ' beats)';
         const a = i, e = Math.min(p.end, i + len);
-        hd.onclick = () => { S.mapPick = null; setLoop(bT(a), bT(e)); };
+        hd.onclick = () => { S.mapPick = null; tapPlay(bT(a), bT(e)); };
         const cells = document.createElement('div'); cells.className = 'mcells';
         for (let x = a, c = 0; x < e; x++, c++) {
           if (c && c % per === 0) { const gap = document.createElement('i'); gap.className = 'mbar'; cells.appendChild(gap); }
@@ -2479,8 +2478,8 @@ self.onmessage = e => {
   }
   function tapBeat(x) {
     if (S.mapPick !== null && Date.now() - S.mapPickTime < 10000 && S.mapPick !== x) {
-      const a = Math.min(S.mapPick, x), b = Math.max(S.mapPick, x); S.mapPick = null; setLoop(bT(a), bT(b + 1));
-    } else { S.mapPick = x; S.mapPickTime = Date.now(); setLoop(bT(x), bT(x + 1)); }
+      const a = Math.min(S.mapPick, x), b = Math.max(S.mapPick, x); S.mapPick = null; tapPlay(bT(a), bT(b + 1));
+    } else { S.mapPick = x; S.mapPickTime = Date.now(); tapPlay(bT(x), bT(x + 1)); }
     renderMapSel();
   }
   function renderMapSel() {
@@ -2499,8 +2498,8 @@ self.onmessage = e => {
   }
   function tapBar(i) {
     if (S.pick !== null && Date.now() - S.pickTime < 10000 && S.pick !== i) {
-      const a = Math.min(S.pick, i), b = Math.max(S.pick, i); S.pick = null; setLoop(BARS[a].a, BARS[b].b);
-    } else { S.pick = i; S.pickTime = Date.now(); setLoop(BARS[i].a, BARS[i].b); }
+      const a = Math.min(S.pick, i), b = Math.max(S.pick, i); S.pick = null; tapPlay(BARS[a].a, BARS[b].b);
+    } else { S.pick = i; S.pickTime = Date.now(); tapPlay(BARS[i].a, BARS[i].b); }
     renderGridSel();
   }
 
@@ -2614,11 +2613,11 @@ self.onmessage = e => {
 
   // ---------- events ----------
   $('#openBtn').onclick = () => $('#file').click();
-  $('#file').onchange = e => { const f = e.target.files[0]; if (f) openBlob(f, f.name); e.target.value = ''; };
+  $('#file').onchange = e => { const fl = Array.from(e.target.files || []); e.target.value = ''; if (fl.length) intake(fl); };
   const drop = $('#drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) openBlob(f, f.name); });
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) intake(e.dataTransfer.files); });
   $('#backBtn').onclick = () => $('#closeBtn').onclick();
   $('#closeBtn').onclick = () => { flushSave(); stop(); S.dur = 0; S.id = null; $('#player').classList.add('hide'); $('#bar').classList.add('hide'); $('#start').classList.remove('hide'); $('header.app').classList.remove('hide'); showLibrary(); };
 
@@ -2629,7 +2628,7 @@ self.onmessage = e => {
   const markA = () => { const mode = $('#nudgeStep').value, t = curTime(); let a = mode === 'ms' || !S.beats.length ? t : snapTo(t, mode === 'beat' ? S.beats : subGrid()); let b = S.loop.b > a + 0.1 ? S.loop.b : Math.min(S.dur, a + 4); setLoop(a, b, false); };
   const markB = () => { const mode = $('#nudgeStep').value, t = curTime(); let b = mode === 'ms' || !S.beats.length ? t : snapTo(t, mode === 'beat' ? S.beats : subGrid()); let a = S.loop.a < b - 0.1 ? S.loop.a : Math.max(0, b - 4); setLoop(a, b, false); if (S.playing) seek(a); };
   $('#setA').onclick = markA; $('#setB').onclick = markB;
-  $('#loopBtn').onclick = () => { S.loop.on = !S.loop.on; if (S.loop.on && S.loop.b - S.loop.a < 0.1) { const t = curTime(); S.loop = { a: t, b: Math.min(S.dur, t + 4), on: true }; } sendLoop(); };
+  $('#loopBtn').onclick = () => { setLoopSwitch(!S.loop.on); S.loop.on = S.loopSwitch; if (S.loop.on && S.loop.b - S.loop.a < 0.1) { const t = curTime(); S.loop = { a: t, b: Math.min(S.dur, t + 4), on: true }; } sendLoop(); };
   $('#echoBtn').onclick = () => { S.echo = !S.echo; sendLoop(); };
   $('#clickBtn').onclick = () => { S.click = !S.click; $('#clickBtn').classList.toggle('on', S.click); post({ type: 'click', on: S.click }); };
   $$('[data-nudge]').forEach(b => b.onclick = () => {
@@ -2726,7 +2725,7 @@ self.onmessage = e => {
       row.append(go, rm); box.appendChild(row);
     });
   }
-  function useLoop(i) { const l = S.loops[i]; if (!l) return; if (l.speed) { S.speed = l.speed; sendRate(); } setLoop(l.a, l.b); }
+  function useLoop(i) { const l = S.loops[i]; if (!l) return; if (l.speed) { S.speed = l.speed; sendRate(); } tapPlay(l.a, l.b); }
   $('#saveLoop').onclick = () => {
     if (!S.loop.on) return;
     let name = $('#loopName').value.trim();
@@ -2756,8 +2755,8 @@ self.onmessage = e => {
     if (!drag) return; const d = drag; drag = null;
     if (d.kind === 'a' || d.kind === 'b') { if (d.moved) sendLoop(); else seek(tAt(e)); return; }
     if (d.kind === 'part') { if (d.moved) { gridChanged(); sendLoop(); } else seek(tAt(e)); return; }
-    if (d.moved) { let a = Math.min(d.a, d.b), b = Math.max(d.a, d.b); if (S.beats.length) { a = snapTo(a, S.beats); b = snapTo(b, S.beats); } if (b - a < 0.1) b = a + 0.5; setLoop(a, b); }
-    else { const t = tAt(e); if (S.loop.on && (t < S.loop.a || t > S.loop.b)) { S.loop.on = false; sendLoop(); } seek(t); }
+    if (d.moved) { let a = Math.min(d.a, d.b), b = Math.max(d.a, d.b); if (S.beats.length) { a = snapTo(a, S.beats); b = snapTo(b, S.beats); } if (b - a < 0.1) b = a + 0.5; setLoopSwitch(true); tapPlay(a, b); }
+    else { const t = tAt(e); if (S.loop.on && (t < S.loop.a || t > S.loop.b)) { setLoopSwitch(false); S.loop.on = false; sendLoop(); } seek(t); }
   });
   ov.addEventListener('pointercancel', () => { drag = null; });
   // keys
@@ -2914,7 +2913,7 @@ self.onmessage = e => {
       });
     } catch (e) { box.innerHTML = '<p class="hint">' + esc(macErr(e)) + '</p>'; }
   };
-  $('#macIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#macGo').click(); });
+  $('#macIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#macAsk').click(); });
   macCheck();
 
   // ---------- My tunes: the Tunes app's list (same site, same browser storage, same private gist) ----------
@@ -2960,7 +2959,7 @@ self.onmessage = e => {
       const abc = (t.links || []).find(l => l.abc);
       return '<div class="row tight" style="border-bottom:1px solid var(--line);padding:4px 0"><span class="grow"><b>' + esc(t.name) + '</b> <span class="hint">' + esc([key, t.type].filter(Boolean).join(' · ')) + '</span></span>' +
         '<select data-ms="' + esc(t.id) + '">' + sl.map(([k, l]) => '<option value="' + k + '"' + (t.status === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>' +
-        ' <button data-mopen="' + esc(t.name) + '">Open</button> <button data-mfind="' + esc(t.id) + '">Find recordings</button>' + (abc && S.dur ? ' <button data-mform="' + esc(t.id) + '">Use its form</button>' : '') + '</div>';
+        ' <button data-mopen="' + esc(t.name) + '">Open</button>' + (abc && S.dur ? ' <button data-mform="' + esc(t.id) + '">Use its form</button>' : '') + '</div>';
     }).join('') : '<p class="hint">None here.</p>';
     const byId = id => MINE.tunes.find(t => t.id === id);
     $('#mineOut').querySelectorAll('[data-ms]').forEach(sel => sel.onchange = () => setMineStatus(sel.dataset.ms, sel.value));
@@ -2968,8 +2967,7 @@ self.onmessage = e => {
     showWaiting();
     $('#mineOut').querySelectorAll('[data-mfind]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mfind), q = t.name + (t.type && t.type !== 'other' ? ' ' + t.type : '') + ' fiddle';
-      if (macConf().addr) { $('#macIn').value = q; $('#macGo').click(); $('#macCard').scrollIntoView && $('#macCard').scrollIntoView({ block: 'start' }); }
-      else { $('#findIn').value = t.name; $('#findCard').open = true; $('#findBtn').click(); $('#findCard').scrollIntoView && $('#findCard').scrollIntoView({ block: 'start' }); }
+      askMini(q, t.name);
     });
     $('#mineOut').querySelectorAll('[data-mform]').forEach(b => b.onclick = () => {
       const t = byId(b.dataset.mform), l = t.links.find(x => x.abc), key = t.key === null ? 'D' : KEYN[t.key] + ' ' + (t.mode || 'major');
@@ -3544,19 +3542,34 @@ self.onmessage = e => {
   async function importFiles(fl) {
     const files = Array.from(fl), jsons = files.filter(f => /\.json$/i.test(f.name)), audio = files.filter(f => !/\.json$/i.test(f.name));
     const base = n => n.replace(/\.tune\.json$/i, '').replace(/\.[a-z0-9]+$/i, '').toLowerCase();
-    const msg = $('#importMsg'); let done = 0; const errs = [];
+    const msg = $('#importMsg'); let done = 0; const errs = []; const used = new Set();
     for (const j of jsons) {
       try {
         const mod = JSON.parse(await j.text());
         const want = base(mod.audio || mod.file || j.name), au = audio.find(a => base(a.name) === want) || audio.find(a => base(a.name) === base(j.name));
         if (!au) { errs.push(j.name + ': choose its audio file too'); continue; }
         msg.textContent = 'Importing ' + (mod.title || au.name) + '…';
-        const ss = await importModule(mod, au, au.name); done++;
+        const ss = await importModule(mod, au, au.name); done++; used.add(au);
         if (ss.module.mismatch) errs.push((mod.title || au.name) + ': the mini wasn\u2019t sure this is ' + (ss.module.askedFor || 'the tune asked for') + ', so its tunes stay unnamed');
       } catch (e) { errs.push(j.name + ': ' + (e && e.message || e)); }
     }
-    msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '') + (!jsons.length ? 'Choose the .json files and their audio together.' : '');
+    importFiles.used = used;
+    msg.textContent = (done ? 'Imported ' + done + (done > 1 ? ' tracks.' : ' track.') : '') + (errs.length ? ' ' + errs.join('; ') : '');
+    return used;
     showAlbums(); showLibrary(); writeIndex();
+  }
+  // One way in: whatever is opened or dropped. Modules (.json) come in with their audio, already mapped;
+  // one recording opens; several make an album, named from what their file names share (rename it there).
+  async function intake(files) {
+    let fl = Array.from(files);
+    if (fl.some(f => /\.json$/i.test(f.name))) { const used = await importFiles(fl) || new Set(); fl = fl.filter(f => !/\.json$/i.test(f.name) && !used.has(f)); if (!fl.length) return; }
+    if (fl.length === 1) return openBlob(fl[0], fl[0].name);
+    const names = fl.map(f => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/^\s*\d+[\s._-]*/, ''));
+    let pre = names.reduce((a, n) => { let i = 0; while (i < a.length && a[i] === n[i]) i++; return a.slice(0, i); });
+    pre = pre.replace(/[\s._-]+$/, '');
+    $('#albumName').value = pre.length >= 4 ? pre : '';
+    await makeAlbum(fl);
+    $('#openMsg').textContent = fl.length + ' tracks are a new album below. Rename it there; "Find the tunes in every track" maps them all.';
   }
   if ($('#importBtn')) { $('#importBtn').onclick = () => $('#importFiles').click(); $('#importFiles').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; }; }
 
@@ -3590,7 +3603,10 @@ self.onmessage = e => {
           await importModule(mod, blob, fname); b.textContent = 'Imported'; showAlbums(); showLibrary();
         } catch (e) { b.textContent = 'Import'; b.disabled = false; box.insertAdjacentHTML('afterbegin', '<p class="hint">' + esc(macErr(e)) + '</p>'); }
       });
-      if (jobs.some(j => j.status !== 'done' && j.status !== 'failed')) jobsTimer = setTimeout(showJobs, 15000);
+      const pending = jobs.some(j => j.status !== 'done' && j.status !== 'failed');
+      if (showJobs.pending && !pending) importAllFromMini();
+      showJobs.pending = pending;
+      if (pending) jobsTimer = setTimeout(showJobs, 15000);
     } catch (e) { box.innerHTML = ''; }
   }
   // everything the mini has made (its index.json), skipping what's already here
@@ -3604,7 +3620,7 @@ self.onmessage = e => {
       if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
       const items = (await r.json()).items || [], have = new Set((await DB.all('files')).map(f => f.name));
       const todo = items.filter(it => it.audio && !have.has(it.audio)); let done = 0; const errs = [];
-      if (!todo.length) { msg.textContent = 'Already have all ' + items.length + '.'; return; }
+      if (!todo.length) { msg.textContent = ''; return; }
       for (const it of todo) {
         msg.textContent = 'Getting ' + (done + errs.length + 1) + ' of ' + todo.length + ': ' + (it.title || it.audio) + '…';
         try {
@@ -3619,6 +3635,7 @@ self.onmessage = e => {
     } catch (e) { msg.textContent = macErr(e); }
   }
   if ($('#macAll')) $('#macAll').onclick = importAllFromMini;
+  if (macConf().addr) setTimeout(() => { importAllFromMini().catch(() => {}); }, 1500);
   if ($('#macAsk')) $('#macAsk').onclick = () => { const q = $('#macIn').value.trim(); if (q) askMini(q, q); };
 
   // Tunes marked Seed or Sprout that Studio has no recording of yet: waiting here, and asked for on the mini
